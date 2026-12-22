@@ -1,0 +1,25 @@
+{
+  "name": "trail-atlas",
+  "private": true,
+  "version": "1.0.0",
+  "description": "TrailAtlas — a MERN and React Native monorepo for hiking trail discovery, planning, and tracking.",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace @trail-atlas/web",
+    "dev:web": "npm run dev --workspace @trail-atlas/web",
+    "build:web": "npm run build --workspace @trail-atlas/web",
+    "lint:web": "npm run lint --workspace @trail-atlas/web",
+    "dev:api": "npm run dev --workspace @trail-atlas/api",
+    "start:api": "npm run start --workspace @trail-atlas/api",
+    "seed": "npm run seed --workspace @trail-atlas/api",
+    "dev:mobile": "npm run start --workspace @trail-atlas/mobile",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=20.19.0",
+    "npm": ">=10.0.0"
+  }
+}
