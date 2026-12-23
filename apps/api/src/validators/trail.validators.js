@@ -1,10 +1,46 @@
 import { z } from 'zod';
+import {
+  TRAIL_FEATURE_VALUES,
+  WAYPOINT_TYPE_VALUES,
+} from '@trail-atlas/shared';
 
 const optionalNumber = (min, max) =>
   z
     .union([z.literal(''), z.coerce.number().min(min).max(max)])
     .optional()
     .transform((value) => (value === '' || value === undefined ? undefined : value));
+
+const featureListSchema = z.preprocess(
+  (value) => {
+    if (value === undefined || value === null || value === '') return undefined;
+    if (Array.isArray(value)) return value;
+    return String(value)
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+  },
+  z.array(z.enum(TRAIL_FEATURE_VALUES)).max(20).optional(),
+);
+
+const waypointInputSchema = z.object({
+  name: z.string().trim().min(1, 'Waypoint name is required').max(120),
+  type: z.enum(WAYPOINT_TYPE_VALUES).optional(),
+  description: z.string().trim().max(300).optional(),
+  latitude: z.coerce.number().min(-90).max(90),
+  longitude: z.coerce.number().min(-180).max(180),
+  elevation: z.coerce.number().min(-500).max(9000).nullable().optional(),
+});
+
+const elevationPointInputSchema = z.object({
+  distanceKm: z.coerce.number().min(0).max(10000),
+  elevationM: z.coerce.number().min(-500).max(9000),
+});
+
+const trailFeatureFields = {
+  features: z.array(z.enum(TRAIL_FEATURE_VALUES)).max(20).optional(),
+  waypoints: z.array(waypointInputSchema).max(100).optional(),
+  elevationProfile: z.array(elevationPointInputSchema).max(500).optional(),
+};
 
 export const trailQuerySchema = z.object({
   search: z.string().trim().max(120).optional(),
@@ -18,6 +54,10 @@ export const trailQuerySchema = z.object({
   minElevation: optionalNumber(0, 10000),
   maxElevation: optionalNumber(0, 10000),
   maxDuration: optionalNumber(0, 100000),
+  lat: optionalNumber(-90, 90),
+  lng: optionalNumber(-180, 180),
+  radiusKm: optionalNumber(1, 2000),
+  features: featureListSchema,
   sort: z
     .enum(['newest', 'rating', 'popular', 'distance-asc', 'distance-desc', 'elevation-asc', 'elevation-desc'])
     .default('newest'),
@@ -62,6 +102,7 @@ export const createTrailSchema = z.object({
   coverImageUrl: linkSchema.optional(),
   photos: z.array(requiredImageSchema).max(20).optional(),
   published: z.boolean().optional(),
+  ...trailFeatureFields,
 });
 
 export const updateTrailSchema = z
@@ -87,6 +128,7 @@ export const updateTrailSchema = z
     coverImageUrl: linkSchema.optional(),
     photos: z.array(requiredImageSchema).max(20).optional(),
     published: z.boolean().optional(),
+    ...trailFeatureFields,
   })
   .refine((value) => Object.keys(value).length > 0, { message: 'Provide at least one field to update' });
 

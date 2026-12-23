@@ -2,6 +2,8 @@ import Trail from '../models/Trail.js';
 import Favourite from '../models/Favourite.js';
 import Review from '../models/Review.js';
 import { validated } from '../middleware/validate.js';
+import { getAccessibleTrail } from '../utils/trailAccess.js';
+import { buildGpx } from '../services/gpx.service.js';
 import { badRequest, forbidden } from '../utils/HttpError.js';
 import {
   createTrail,
@@ -116,4 +118,15 @@ export async function removePhoto(req, res) {
   await trail.save();
 
   res.json({ success: true, item: trail });
+}
+
+export async function gpx(req, res) {
+  const { idOrSlug } = validated(req, 'params');
+  const trail = await getAccessibleTrail(idOrSlug, req);
+  const xml = buildGpx(trail);
+  const filename = `${trail.slug || 'trail'}.gpx`.replace(/[^a-zA-Z0-9._-]/g, '-');
+
+  res.setHeader('Content-Type', 'application/gpx+xml; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.send(xml);
 }

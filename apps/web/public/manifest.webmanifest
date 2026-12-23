@@ -1,0 +1,18 @@
+{
+  "name": "TrailAtlas — Hiking trail guides",
+  "short_name": "TrailAtlas",
+  "description": "Discover hiking trails in Nepal and beyond with elevation profiles, weather, trail conditions, waypoints, and GPX downloads.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0d1915",
+  "theme_color": "#103326",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

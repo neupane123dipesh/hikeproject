@@ -1,38 +1,65 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { formatDate } from '@trail-atlas/shared';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import {
+  TRAIL_CONDITIONS,
+  TRAIL_CONDITION_LABELS,
+  TRAIL_CONDITION_TONES,
+  TRAIL_FEATURE_LABELS,
+  WAYPOINT_TYPE_LABELS,
+  formatDate,
+  formatDuration,
+  relativeTime,
+  trailXp,
+} from '@trail-atlas/shared';
 import Icon from '../components/Icons';
 import Stars, { StarInput } from '../components/Stars';
 import FavouriteButton from '../components/FavouriteButton';
 import TrailMap from '../components/TrailMap';
+import ElevationProfile from '../components/ElevationProfile';
+import WeatherCard from '../components/WeatherCard';
 import { PageLoader } from '../components/EmptyState';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
+import { usePageTitle } from '../hooks/usePageTitle';
 import { api, assetUrl } from '../services/api';
 
 export default function RouteDetailsPage() {
   const { routeId } = useParams();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const toast = useToast();
 
   const [trail, setTrail] = useState(null);
   const [viewer, setViewer] = useState({ isFavourite: false, review: null });
   const [reviews, setReviews] = useState({ items: [], summary: null });
+  const [reports, setReports] = useState({ items: [], summary: null });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reviewForm, setReviewForm] = useState({ rating: 0, title: '', comment: '' });
   const [reviewBusy, setReviewBusy] = useState(false);
+  const [reportForm, setReportForm] = useState({ condition: 'clear', note: '' });
+  const [reportBusy, setReportBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
+
+  usePageTitle(
+    trail ? `${trail.name} · TrailAtlas` : 'Route details · TrailAtlas',
+    trail?.summary || undefined,
+  );
 
   useEffect(() => {
     let active = true;
 
-    Promise.all([api.trail(routeId), api.trailReviews(routeId)])
-      .then(([trailResult, reviewResult]) => {
+    Promise.all([
+      api.trail(routeId),
+      api.trailReviews(routeId),
+      api.trailReports(routeId).catch(() => ({ items: [], summary: null })),
+    ])
+      .then(([trailResult, reviewResult, reportResult]) => {
         if (!active) return;
         setTrail(trailResult.item);
         setViewer(trailResult.viewer || { isFavourite: false, review: null });
         setReviews({ items: reviewResult.items || [], summary: reviewResult.summary || null });
+        setReports({ items: reportResult.items || [], summary: reportResult.summary || null });
         if (trailResult.viewer?.review) {
           const existing = trailResult.viewer.review;
           setReviewForm({
@@ -107,6 +134,72 @@ export default function RouteDetailsPage() {
     }
   }
 
+  async function refreshReports() {
+    try {
+      const result = await api.trailReports(routeId);
+      setReports({ items: result.items || [], summary: result.summary || null });
+    } catch {
+      // Keep the last known reports if a refresh fails.
+    }
+  }
+
+  async function submitReport(event) {
+    event.preventDefault();
+    setReportBusy(true);
+    try {
+      await api.createTrailReport(trail._id, reportForm);
+      setReportForm({ condition: 'clear', note: '' });
+      await refreshReports();
+      toast.success('Condition report posted');
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setReportBusy(false);
+    }
+  }
+
+  async function deleteReport(reportId) {
+    if (!window.confirm('Delete this condition report?')) return;
+    try {
+      await api.deleteTrailReport(trail._id, reportId);
+      await refreshReports();
+      toast.success('Condition report deleted');
+    } catch (err) {
+      toast.error(err.message);
+    }
+  }
+
+  async function shareTrail() {
+    const url = window.location.href;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: trail.name,
+          text: trail.summary || `Explore ${trail.name} on TrailAtlas`,
+          url,
+        });
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success('Link copied to clipboard');
+    } catch {
+      window.prompt('Copy this link', url);
+    }
+  }
+
+  function downloadGpx() {
+    const link = document.createElement('a');
+    link.href = api.trailGpxUrl(trail.slug || trail._id);
+    link.download = `${trail.slug || 'trail'}.gpx`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+
   async function uploadPhoto(event) {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -158,6 +251,17 @@ export default function RouteDetailsPage() {
   const isOwner = user && String(authorId) === String(user.id);
   const photoList = trail.photos || [];
   const summary = reviews.summary;
+  const xpReward = trailXp(trail);
+  const startCoordinates =
+    trail.startLocation?.coordinates?.length === 2
+      ? trail.startLocation.coordinates
+      : trail.coordinates?.[0]
+        ? [trail.coordinates[0].longitude, trail.coordinates[0].latitude]
+        : null;
+  const mapsUrl = startCoordinates
+    ? `https://www.google.com/maps/search/?api=1&query=${startCoordinates[1]},${startCoordinates[0]}`
+    : null;
+  const logHikeUrl = user ? `/dashboard?log=${encodeURIComponent(trail._id)}` : '/login';
 
   return (
     <div className="detail-page">
@@ -176,6 +280,7 @@ export default function RouteDetailsPage() {
               <span className={`badge badge-${trail.difficulty}`}>{trail.difficulty}</span>
               <span className="pill pill-light">{String(trail.routeType).replace(/-/g, ' ')}</span>
               {trail.featured ? <span className="pill pill-accent">Featured</span> : null}
+              <span className="pill pill-accent">+{xpReward} XP quest</span>
             </div>
             <h1>{trail.name}</h1>
             <div className="detail-hero-meta">
@@ -208,7 +313,7 @@ export default function RouteDetailsPage() {
           </div>
           <div>
             <span className="stat-icon"><Icon name="clock" size={19} /></span>
-            <strong>{Math.round(trail.estimatedDurationMinutes / 60)}h</strong>
+            <strong>{formatDuration(trail.estimatedDurationMinutes)}</strong>
             <small>Estimated time</small>
           </div>
           <div>
@@ -224,17 +329,41 @@ export default function RouteDetailsPage() {
               <div className="panel-heading">
                 <h2>Route map</h2>
                 <span className="muted-small">
-                  {trail.coordinates?.length ? `${trail.coordinates.length} waypoints` : 'Start point only'}
+                  {trail.coordinates?.length
+                    ? `${trail.coordinates.length} route points${trail.waypoints?.length ? ` · ${trail.waypoints.length} waypoints` : ''}`
+                    : 'Start point only'}
                 </span>
               </div>
               <TrailMap trail={trail} height={420} />
             </section>
 
             <section className="panel">
+              <div className="panel-heading">
+                <h2>Elevation profile</h2>
+                <span className="muted-small">Distance vs altitude</span>
+              </div>
+              <ElevationProfile trail={trail} />
+            </section>
+
+            <WeatherCard trailSlug={trail.slug || trail._id} />
+
+            <section className="panel">
               <h2>About this trail</h2>
               <p className="detail-description">
                 {trail.description || trail.summary || 'A new hiking route ready to be explored.'}
               </p>
+              {trail.features?.length ? (
+                <div className="highlight-block">
+                  <h3>Accessibility &amp; features</h3>
+                  <div className="feature-tags">
+                    {trail.features.map((feature) => (
+                      <span key={feature} className="feature-tag">
+                        <Icon name="check" size={14} /> {TRAIL_FEATURE_LABELS[feature] || feature}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
               {trail.highlights?.length ? (
                 <div className="highlight-block">
                   <h3>Highlights</h3>
@@ -257,6 +386,30 @@ export default function RouteDetailsPage() {
                 </div>
               ) : null}
             </section>
+
+            {trail.waypoints?.length ? (
+              <section className="panel">
+                <div className="panel-heading">
+                  <h2>Waypoints</h2>
+                  <span className="muted-small">{trail.waypoints.length} stops</span>
+                </div>
+                <ol className="waypoint-list">
+                  {trail.waypoints.map((waypoint, index) => (
+                    <li key={`${waypoint.name}-${index}`}>
+                      <span className="waypoint-index">{index + 1}</span>
+                      <div>
+                        <strong>{waypoint.name}</strong>
+                        <small>
+                          {WAYPOINT_TYPE_LABELS[waypoint.type] || 'Waypoint'}
+                          {waypoint.elevation ? ` · ${waypoint.elevation} m` : ''}
+                        </small>
+                        {waypoint.description ? <p>{waypoint.description}</p> : null}
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            ) : null}
 
             {trail.gettingThere || trail.safetyNotes || trail.permits ? (
               <section className="panel">
@@ -328,6 +481,124 @@ export default function RouteDetailsPage() {
                 )}
               </section>
             ) : null}
+
+            <section className="panel" id="conditions">
+              <div className="panel-heading">
+                <h2>Trail conditions</h2>
+                {reports.summary?.total ? (
+                  <span className="muted-small">
+                    {reports.summary.total} recent report{reports.summary.total === 1 ? '' : 's'}
+                  </span>
+                ) : null}
+              </div>
+
+              {reports.summary?.counts && Object.keys(reports.summary.counts).length ? (
+                <div className="condition-summary">
+                  {TRAIL_CONDITIONS.filter((item) => reports.summary.counts[item.value]).map((item) => (
+                    <span
+                      key={item.value}
+                      className={`condition-badge tone-${item.tone}`}
+                    >
+                      {item.label} · {reports.summary.counts[item.value]}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+
+              {user ? (
+                <form className="report-form" onSubmit={submitReport}>
+                  <div className="field">
+                    <span>How are conditions right now?</span>
+                    <div className="chip-options">
+                      {TRAIL_CONDITIONS.map((item) => (
+                        <button
+                          key={item.value}
+                          type="button"
+                          className={`chip condition-chip tone-${item.tone} ${reportForm.condition === item.value ? 'is-active' : ''}`}
+                          onClick={() =>
+                            setReportForm((current) => ({ ...current, condition: item.value }))
+                          }
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <label className="field">
+                    <span>Note (optional)</span>
+                    <textarea
+                      rows={2}
+                      maxLength={600}
+                      placeholder="Trail is muddy above the teahouse; stream crossing is high."
+                      value={reportForm.note}
+                      onChange={(event) =>
+                        setReportForm((current) => ({ ...current, note: event.target.value }))
+                      }
+                    />
+                  </label>
+                  <div className="form-actions">
+                    <button className="btn btn-primary" type="submit" disabled={reportBusy}>
+                      {reportBusy ? 'Posting…' : 'Post condition report'}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="review-cta">
+                  <p>
+                    Been out recently? <Link to="/login">Sign in</Link> to share current trail conditions.
+                  </p>
+                </div>
+              )}
+
+              <div className="report-list">
+                {reports.items.length ? (
+                  reports.items.map((report) => {
+                    const reportUser = report.user;
+                    const reportUserId = reportUser?._id || reportUser;
+                    const canDelete =
+                      user &&
+                      (String(reportUserId) === String(user.id) || isOwner || user.role === 'admin');
+                    return (
+                      <article className="report-card" key={report._id}>
+                        <div className="report-card-head">
+                          <div className="review-author">
+                            <span className="avatar">
+                              {(reportUser?.name || 'H').slice(0, 1).toUpperCase()}
+                            </span>
+                            <div>
+                              <strong>{reportUser?.name || 'Hiker'}</strong>
+                              <small>{relativeTime(report.createdAt)}</small>
+                            </div>
+                          </div>
+                          <div className="report-card-actions">
+                            <span
+                              className={`condition-badge tone-${TRAIL_CONDITION_TONES[report.condition] || 'info'}`}
+                            >
+                              {TRAIL_CONDITION_LABELS[report.condition] || report.condition}
+                            </span>
+                            {canDelete ? (
+                              <button
+                                type="button"
+                                className="icon-button"
+                                onClick={() => deleteReport(report._id)}
+                                aria-label="Delete condition report"
+                              >
+                                <Icon name="trash" size={16} />
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+                        {report.note ? <p>{report.note}</p> : null}
+                      </article>
+                    );
+                  })
+                ) : (
+                  <p className="muted">
+                    No recent condition reports. Share what you saw to help other hikers.
+                  </p>
+                )}
+              </div>
+            </section>
 
             <section className="panel" id="reviews">
               <div className="panel-heading">
@@ -476,7 +747,7 @@ export default function RouteDetailsPage() {
                         try {
                           await api.deleteTrail(trail._id);
                           toast.success('Trail deleted');
-                          window.location.assign('/dashboard');
+                          navigate('/dashboard');
                         } catch (err) {
                           toast.error(err.message);
                         }
@@ -486,6 +757,45 @@ export default function RouteDetailsPage() {
                     </button>
                   </>
                 ) : null}
+              </div>
+
+              <div className="side-share-actions">
+                <button type="button" className="btn btn-outline btn-sm" onClick={shareTrail}>
+                  <Icon name="share" size={16} /> Share
+                </button>
+                <button type="button" className="btn btn-outline btn-sm" onClick={downloadGpx}>
+                  <Icon name="download" size={16} /> Download GPX
+                </button>
+                {mapsUrl ? (
+                  <a
+                    className="btn btn-outline btn-sm"
+                    href={mapsUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <Icon name="external" size={16} /> Open in Maps
+                  </a>
+                ) : null}
+              </div>
+
+              <div className="quest-card">
+                <div className="quest-card-head">
+                  <span className="quest-label">
+                    <Icon name="sparkles" size={15} /> Trail quest
+                  </span>
+                  <strong className="quest-xp">+{xpReward} XP</strong>
+                </div>
+                <p>
+                  {trail.difficulty === 'hard' || trail.difficulty === 'expert'
+                    ? 'Big climb, big bragging rights. Log this hike to claim your XP and flex that summit badge.'
+                    : 'Log this hike to claim your XP, climb the adventure ranks, and keep your streak story going.'}
+                </p>
+                <Link
+                  className={`btn btn-sm btn-block ${user ? 'btn-accent' : 'btn-outline'}`}
+                  to={logHikeUrl}
+                >
+                  <Icon name="flag" size={15} /> {user ? 'Log this hike' : 'Sign in to collect XP'}
+                </Link>
               </div>
 
               <h3>Trail facts</h3>
@@ -504,12 +814,18 @@ export default function RouteDetailsPage() {
                 </div>
                 <div>
                   <dt>Duration</dt>
-                  <dd>{trail.estimatedDurationMinutes ? `${Math.round(trail.estimatedDurationMinutes / 60)} hours` : '—'}</dd>
+                  <dd>{formatDuration(trail.estimatedDurationMinutes)}</dd>
                 </div>
                 <div>
                   <dt>Elevation</dt>
                   <dd>{trail.elevationGainM || 0} m gain</dd>
                 </div>
+                {trail.features?.length ? (
+                  <div>
+                    <dt>Features</dt>
+                    <dd>{trail.features.map((feature) => TRAIL_FEATURE_LABELS[feature] || feature).join(', ')}</dd>
+                  </div>
+                ) : null}
               </dl>
 
               {author?.name ? (
@@ -530,6 +846,27 @@ export default function RouteDetailsPage() {
             </div>
           </aside>
         </div>
+      </div>
+
+      <div className="detail-mobile-bar">
+        <FavouriteButton
+          trailId={trail._id}
+          initial={viewer.isFavourite}
+          className="btn btn-outline btn-sm"
+          label="Save"
+          savedLabel="Saved"
+        />
+        <button
+          type="button"
+          className="btn btn-outline btn-sm detail-mobile-icon"
+          onClick={shareTrail}
+          aria-label="Share this trail"
+        >
+          <Icon name="share" size={17} />
+        </button>
+        <Link className="btn btn-primary btn-sm detail-mobile-log" to={logHikeUrl}>
+          <Icon name="flag" size={16} /> Log this hike
+        </Link>
       </div>
     </div>
   );

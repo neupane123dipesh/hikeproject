@@ -4,8 +4,10 @@ import Icon from '../components/Icons';
 import TrailForm from '../components/TrailForm';
 import { api } from '../services/api';
 import { useToast } from '../hooks/useToast';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 export default function CreateTrailPage() {
+  usePageTitle('Publish a trail · TrailAtlas');
   const navigate = useNavigate();
   const toast = useToast();
   const [submitting, setSubmitting] = useState(false);
@@ -26,7 +28,6 @@ export default function CreateTrailPage() {
       <div className="container">
         <div className="editor-heading">
           <div>
-            <span className="eyebrow">Share local knowledge</span>
             <h1>Publish a trail</h1>
             <p>Give other hikers the details you wish you had before your first visit.</p>
           </div>

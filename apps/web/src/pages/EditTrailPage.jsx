@@ -6,8 +6,10 @@ import EmptyState, { PageLoader } from '../components/EmptyState';
 import { api } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 export default function EditTrailPage() {
+  usePageTitle('Edit trail · TrailAtlas');
   const { routeId } = useParams();
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -75,7 +77,6 @@ export default function EditTrailPage() {
       <div className="container">
         <div className="editor-heading">
           <div>
-            <span className="eyebrow">Curator tools</span>
             <h1>Edit trail</h1>
             <p>Update route details, waypoints, and photos for {trail.name}.</p>
           </div>

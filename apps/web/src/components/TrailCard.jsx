@@ -2,19 +2,38 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   DIFFICULTY_LABELS,
+  TRAIL_FEATURE_LABELS,
   formatDistance,
   formatDuration,
   formatElevation,
+  haversineKm,
+  trailXp,
 } from '@trail-atlas/shared';
 import Icon from './Icons';
 import Stars from './Stars';
 import FavouriteButton from './FavouriteButton';
 import { assetUrl } from '../services/api';
 
-export default function TrailCard({ trail, showFavourite = false, isFavourite = false, onFavouriteChange }) {
+export default function TrailCard({
+  trail,
+  origin = null,
+  showFavourite = false,
+  isFavourite = false,
+  onFavouriteChange,
+}) {
   const [imageFailed, setImageFailed] = useState(false);
   const image = assetUrl(trail.coverImage || trail.coverImageUrl || trail.photos?.[0]);
   const href = `/routes/${trail.slug || trail._id}`;
+  const coordinates = trail.startLocation?.coordinates;
+  const start = coordinates?.length === 2
+    ? { latitude: coordinates[1], longitude: coordinates[0] }
+    : trail.coordinates?.[0];
+  const distanceAway =
+    origin && start
+      ? haversineKm(Number(origin.lat), Number(origin.lng), start.latitude, start.longitude)
+      : null;
+  const features = trail.features || [];
+  const xp = trailXp(trail);
 
   return (
     <article className="trail-card">
@@ -64,7 +83,30 @@ export default function TrailCard({ trail, showFavourite = false, isFavourite = 
             <Icon name="clock" size={15} />
             {formatDuration(trail.estimatedDurationMinutes)}
           </span>
+          {distanceAway !== null ? (
+            <span className="meta-near">
+              <Icon name="compass" size={15} />
+              {distanceAway < 1 ? '<1 km away' : `${formatDistance(distanceAway)} away`}
+            </span>
+          ) : null}
+          <span className="meta-xp">
+            <Icon name="sparkles" size={14} />
+            {xp} XP
+          </span>
         </div>
+
+        {features.length ? (
+          <div className="trail-card-features" aria-label="Trail features">
+            {features.slice(0, 3).map((feature) => (
+              <span key={feature} className="feature-pill">
+                {TRAIL_FEATURE_LABELS[feature] || feature}
+              </span>
+            ))}
+            {features.length > 3 ? (
+              <span className="feature-pill feature-pill-more">+{features.length - 3}</span>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className="trail-card-footer">
           {trail.ratingCount ? (

@@ -4,8 +4,10 @@ import Icon from '../components/Icons';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
 import { api } from '../services/api';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 export default function ProfilePage() {
+  usePageTitle('Profile · TrailAtlas');
   const { user, updateProfile } = useAuth();
   const toast = useToast();
   const [form, setForm] = useState({
@@ -17,6 +19,14 @@ export default function ProfilePage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [stats, setStats] = useState(null);
+
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: '',
+  });
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [passwordError, setPasswordError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -40,6 +50,10 @@ export default function ProfilePage() {
     setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
   }
 
+  function setPasswordField(event) {
+    setPasswordForm((current) => ({ ...current, [event.target.name]: event.target.value }));
+  }
+
   async function submit(event) {
     event.preventDefault();
     setError('');
@@ -60,6 +74,30 @@ export default function ProfilePage() {
     }
   }
 
+  async function submitPassword(event) {
+    event.preventDefault();
+    setPasswordError('');
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      setPasswordError('New passwords do not match');
+      return;
+    }
+
+    setPasswordBusy(true);
+    try {
+      await api.changePassword({
+        currentPassword: passwordForm.currentPassword,
+        newPassword: passwordForm.newPassword,
+      });
+      setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      toast.success('Password updated');
+    } catch (err) {
+      setPasswordError(err.message);
+      toast.error(err.message);
+    } finally {
+      setPasswordBusy(false);
+    }
+  }
+
   if (!user) return null;
 
   return (
@@ -67,7 +105,6 @@ export default function ProfilePage() {
       <div className="page-hero page-hero-left">
         <div className="editor-heading">
           <div>
-            <span className="eyebrow">Your account</span>
             <h1>Profile &amp; settings</h1>
             <p>Tell the TrailAtlas community a little about yourself.</p>
           </div>
@@ -107,46 +144,113 @@ export default function ProfilePage() {
           </div>
         </aside>
 
-        <section className="panel">
-          <div className="panel-heading">
-            <h2>Edit profile</h2>
-          </div>
-          {error ? (
-            <p className="form-error" role="alert">
-              <Icon name="alert" size={16} /> {error}
-            </p>
-          ) : null}
-          <form className="auth-form" onSubmit={submit}>
-            <div className="field-row">
+        <div className="profile-panels">
+          <section className="panel">
+            <div className="panel-heading">
+              <h2>Edit profile</h2>
+            </div>
+            {error ? (
+              <p className="form-error" role="alert">
+                <Icon name="alert" size={16} /> {error}
+              </p>
+            ) : null}
+            <form className="auth-form" onSubmit={submit}>
+              <div className="field-row">
+                <label className="field">
+                  <span>Full name</span>
+                  <input name="name" type="text" value={form.name} onChange={setField} minLength={2} required />
+                </label>
+                <label className="field">
+                  <span>Location</span>
+                  <input name="location" type="text" value={form.location} onChange={setField} placeholder="Kathmandu, Nepal" />
+                </label>
+              </div>
               <label className="field">
-                <span>Full name</span>
-                <input name="name" type="text" value={form.name} onChange={setField} minLength={2} required />
+                <span>Email</span>
+                <input type="email" value={user.email} disabled />
+                <small className="field-hint">Email changes are not available yet.</small>
               </label>
               <label className="field">
-                <span>Location</span>
-                <input name="location" type="text" value={form.location} onChange={setField} placeholder="Kathmandu, Nepal" />
+                <span>Avatar image URL</span>
+                <input name="avatarUrl" type="url" value={form.avatarUrl} onChange={setField} placeholder="https://…" />
               </label>
+              <label className="field">
+                <span>Bio</span>
+                <textarea name="bio" rows={4} maxLength={500} value={form.bio} onChange={setField} placeholder="Share your hiking style and favourite regions." />
+              </label>
+              <div className="form-actions">
+                <button className="btn btn-primary" type="submit" disabled={saving}>
+                  {saving ? 'Saving…' : 'Save profile'}
+                </button>
+              </div>
+            </form>
+          </section>
+
+          <section className="panel">
+            <div className="panel-heading">
+              <h2>Change password</h2>
+              <span className="muted-small">Use at least 8 characters</span>
             </div>
-            <label className="field">
-              <span>Email</span>
-              <input type="email" value={user.email} disabled />
-              <small className="field-hint">Email changes are not available yet.</small>
-            </label>
-            <label className="field">
-              <span>Avatar image URL</span>
-              <input name="avatarUrl" type="url" value={form.avatarUrl} onChange={setField} placeholder="https://…" />
-            </label>
-            <label className="field">
-              <span>Bio</span>
-              <textarea name="bio" rows={4} maxLength={500} value={form.bio} onChange={setField} placeholder="Share your hiking style and favourite regions." />
-            </label>
-            <div className="form-actions">
-              <button className="btn btn-primary" type="submit" disabled={saving}>
-                {saving ? 'Saving…' : 'Save profile'}
-              </button>
-            </div>
-          </form>
-        </section>
+            {passwordError ? (
+              <p className="form-error" role="alert">
+                <Icon name="alert" size={16} /> {passwordError}
+              </p>
+            ) : null}
+            <form className="auth-form" onSubmit={submitPassword}>
+              <label className="field">
+                <span>Current password</span>
+                <div className="input-with-icon">
+                  <Icon name="lock" size={17} />
+                  <input
+                    name="currentPassword"
+                    type="password"
+                    autoComplete="current-password"
+                    value={passwordForm.currentPassword}
+                    onChange={setPasswordField}
+                    required
+                  />
+                </div>
+              </label>
+              <div className="field-row">
+                <label className="field">
+                  <span>New password</span>
+                  <div className="input-with-icon">
+                    <Icon name="lock" size={17} />
+                    <input
+                      name="newPassword"
+                      type="password"
+                      autoComplete="new-password"
+                      minLength={8}
+                      value={passwordForm.newPassword}
+                      onChange={setPasswordField}
+                      required
+                    />
+                  </div>
+                </label>
+                <label className="field">
+                  <span>Confirm new password</span>
+                  <div className="input-with-icon">
+                    <Icon name="lock" size={17} />
+                    <input
+                      name="confirmPassword"
+                      type="password"
+                      autoComplete="new-password"
+                      minLength={8}
+                      value={passwordForm.confirmPassword}
+                      onChange={setPasswordField}
+                      required
+                    />
+                  </div>
+                </label>
+              </div>
+              <div className="form-actions">
+                <button className="btn btn-outline" type="submit" disabled={passwordBusy}>
+                  {passwordBusy ? 'Updating…' : 'Update password'}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
       </div>
     </div>
   );

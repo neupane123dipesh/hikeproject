@@ -1,18 +1,24 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { DIFFICULTIES, ROUTE_TYPES } from '@trail-atlas/shared';
+import { DIFFICULTIES, ROUTE_TYPES, TRAIL_FEATURES } from '@trail-atlas/shared';
 import Icon from '../components/Icons';
 import TrailCard from '../components/TrailCard';
 import TrailMap from '../components/TrailMap';
 import EmptyState, { CardSkeleton } from '../components/EmptyState';
 import { api } from '../services/api';
+import { useToast } from '../hooks/useToast';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 const DEFAULT_FILTERS = {
   search: '',
   difficulty: '',
   region: '',
   routeType: '',
+  features: '',
   maxDuration: '',
+  lat: '',
+  lng: '',
+  radiusKm: '',
   sort: 'newest',
 };
 
@@ -37,6 +43,7 @@ const DURATION_OPTIONS = [
 ];
 
 export default function RoutesPage() {
+  usePageTitle('Explore routes · TrailAtlas');
   const [searchParams, setSearchParams] = useSearchParams();
   const [filters, setFilters] = useState(() => {
     const initial = { ...DEFAULT_FILTERS };
@@ -55,6 +62,29 @@ export default function RoutesPage() {
   const [view, setView] = useState('grid');
   const [showFilters, setShowFilters] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [geoStatus, setGeoStatus] = useState('idle');
+  const [geoError, setGeoError] = useState('');
+  const toast = useToast();
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setFilters((current) => {
+        const next = { ...current };
+        let changed = false;
+        for (const key of Object.keys(DEFAULT_FILTERS)) {
+          const desired = searchParams.get(key) || (key === 'sort' ? 'newest' : '');
+          if (String(next[key] ?? '') !== desired) {
+            next[key] = desired;
+            changed = true;
+          }
+        }
+        if (!changed) return current;
+        return next;
+      });
+      setPage(1);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [searchParams]);
 
   useEffect(() => {
     let active = true;
@@ -109,9 +139,59 @@ export default function RoutesPage() {
 
   const activeFilterCount = useMemo(
     () =>
-      Object.entries(filters).filter(([key, value]) => value && key !== 'sort').length,
+      Object.entries(filters).reduce((count, [key, value]) => {
+        if (!value || key === 'sort' || key === 'lng') return count;
+        if (key === 'features') return count + value.split(',').filter(Boolean).length;
+        return count + 1;
+      }, 0),
     [filters],
   );
+
+  const hasLocation = Boolean(filters.lat && filters.lng);
+  const selectedFeatures = useMemo(
+    () => (filters.features ? filters.features.split(',').filter(Boolean) : []),
+    [filters.features],
+  );
+
+  function toggleFeature(value) {
+    const next = selectedFeatures.includes(value)
+      ? selectedFeatures.filter((item) => item !== value)
+      : [...selectedFeatures, value];
+    setFilter('features', next.join(','));
+  }
+
+  function useMyLocation() {
+    if (!('geolocation' in navigator)) {
+      setGeoError('Geolocation is not supported in this browser.');
+      return;
+    }
+    setGeoStatus('locating');
+    setGeoError('');
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setFilters((current) => ({
+          ...current,
+          lat: position.coords.latitude.toFixed(5),
+          lng: position.coords.longitude.toFixed(5),
+          radiusKm: current.radiusKm || '50',
+        }));
+        setPage(1);
+        setGeoStatus('idle');
+        toast.success('Showing trails near your location');
+      },
+      () => {
+        setGeoStatus('error');
+        setGeoError('Could not access your location. Check browser permissions.');
+      },
+      { enableHighAccuracy: false, timeout: 9000 },
+    );
+  }
+
+  function clearLocation() {
+    setFilters((current) => ({ ...current, lat: '', lng: '', radiusKm: '' }));
+    setGeoError('');
+    setPage(1);
+  }
 
   function setFilter(key, value) {
     setFilters((current) => ({ ...current, [key]: value }));
@@ -128,7 +208,6 @@ export default function RoutesPage() {
       <section className="page-hero">
         <div className="container page-hero-inner">
           <div>
-            <span className="eyebrow">Trail discovery</span>
             <h1>Explore routes</h1>
             <p>
               {pagination?.total ?? '—'} trails across Nepal and beyond. Filter by difficulty,
@@ -143,17 +222,35 @@ export default function RoutesPage() {
 
       <section className="section section-flush">
         <div className="container explore-layout">
-          <aside className={`filter-panel ${showFilters ? 'is-open' : ''}`}>
+          {showFilters ? (
+            <button
+              type="button"
+              className="filter-backdrop"
+              aria-label="Close filters"
+              onClick={() => setShowFilters(false)}
+            />
+          ) : null}
+          <aside id="filters-panel" className={`filter-panel ${showFilters ? 'is-open' : ''}`}>
             <div className="filter-head">
               <h2>
                 <Icon name="filter" size={18} /> Filters
                 {activeFilterCount ? <span className="filter-count">{activeFilterCount}</span> : null}
               </h2>
-              {activeFilterCount ? (
-                <button type="button" className="link-button" onClick={clearFilters}>
-                  Clear all
+              <div className="filter-head-actions">
+                {activeFilterCount ? (
+                  <button type="button" className="link-button" onClick={clearFilters}>
+                    Clear all
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="icon-button filter-close"
+                  onClick={() => setShowFilters(false)}
+                  aria-label="Close filters"
+                >
+                  <Icon name="close" size={19} />
                 </button>
-              ) : null}
+              </div>
             </div>
 
             <label className="field">
@@ -168,6 +265,49 @@ export default function RoutesPage() {
                 />
               </div>
             </label>
+
+            <div className="near-me-box">
+              <div className="near-me-head">
+                <strong>
+                  <Icon name="map-pin" size={16} /> Near me
+                </strong>
+                {hasLocation ? (
+                  <button type="button" className="link-button" onClick={clearLocation}>
+                    Clear
+                  </button>
+                ) : null}
+              </div>
+              {hasLocation ? (
+                <>
+                  <span className="muted-small">
+                    Within {filters.radiusKm || 50} km of your location
+                  </span>
+                  <div className="chip-options">
+                    {[25, 50, 100, 250].map((radius) => (
+                      <button
+                        key={radius}
+                        type="button"
+                        className={`chip ${String(radius) === String(filters.radiusKm || 50) ? 'is-active' : ''}`}
+                        onClick={() => setFilter('radiusKm', String(radius))}
+                      >
+                        {radius} km
+                      </button>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm btn-block"
+                  onClick={useMyLocation}
+                  disabled={geoStatus === 'locating'}
+                >
+                  <Icon name="compass" size={16} />
+                  {geoStatus === 'locating' ? 'Locating…' : 'Use my location'}
+                </button>
+              )}
+              {geoError ? <p className="geo-error">{geoError}</p> : null}
+            </div>
 
             <div className="field">
               <span>Difficulty</span>
@@ -217,6 +357,22 @@ export default function RoutesPage() {
               </select>
             </label>
 
+            <div className="field">
+              <span>Accessibility &amp; features</span>
+              <div className="chip-options">
+                {TRAIL_FEATURES.map((item) => (
+                  <button
+                    key={item.value}
+                    type="button"
+                    className={`chip ${selectedFeatures.includes(item.value) ? 'is-active' : ''}`}
+                    onClick={() => toggleFeature(item.value)}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <label className="field">
               <span>Duration</span>
               <select value={filters.maxDuration} onChange={(event) => setFilter('maxDuration', event.target.value)}>
@@ -240,6 +396,8 @@ export default function RoutesPage() {
                 type="button"
                 className="btn btn-outline btn-sm filter-toggle"
                 onClick={() => setShowFilters((open) => !open)}
+                aria-expanded={showFilters}
+                aria-controls="filters-panel"
               >
                 <Icon name="filter" size={16} /> Filters {activeFilterCount ? `(${activeFilterCount})` : ''}
               </button>
@@ -326,7 +484,12 @@ export default function RoutesPage() {
               <>
                 <div className="trail-grid">
                   {trails.map((trail) => (
-                    <TrailCard key={trail._id} trail={trail} showFavourite />
+                    <TrailCard
+                      key={trail._id}
+                      trail={trail}
+                      origin={hasLocation ? { lat: filters.lat, lng: filters.lng } : null}
+                      showFavourite
+                    />
                   ))}
                 </div>
                 {pagination && pagination.totalPages > 1 ? (

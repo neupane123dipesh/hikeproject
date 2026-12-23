@@ -3,6 +3,8 @@ import {
   DIFFICULTIES,
   DIFFICULTY_LABELS,
   ROUTE_TYPES,
+  TRAIL_FEATURES,
+  WAYPOINT_TYPE_VALUES,
   formatDuration,
   formatElevation,
 } from '@trail-atlas/shared';
@@ -29,6 +31,72 @@ function parseCoordinates(text) {
   return { points };
 }
 
+function parseWaypoints(text) {
+  const waypoints = [];
+  const lines = String(text || '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  for (const line of lines) {
+    const parts = line.split('|').map((part) => part.trim());
+    if (parts.length < 3) {
+      return {
+        error: `Could not read waypoint line: "${line}". Use "Name | type | latitude, longitude | description".`,
+      };
+    }
+    const [name, type, coordinates, ...rest] = parts;
+    const normalizedType = type.toLowerCase();
+    if (!name) {
+      return { error: `Waypoint line is missing a name: "${line}".` };
+    }
+    if (!WAYPOINT_TYPE_VALUES.includes(normalizedType)) {
+      return {
+        error: `Unknown waypoint type "${type}". Use one of: ${WAYPOINT_TYPE_VALUES.join(', ')}.`,
+      };
+    }
+    const coordinateParts = coordinates.split(',').map((part) => Number(part.trim()));
+    if (
+      coordinateParts.length < 2 ||
+      !Number.isFinite(coordinateParts[0]) ||
+      !Number.isFinite(coordinateParts[1])
+    ) {
+      return {
+        error: `Could not read waypoint coordinates in "${line}". Use "latitude, longitude".`,
+      };
+    }
+    const waypoint = {
+      name,
+      type: normalizedType,
+      latitude: coordinateParts[0],
+      longitude: coordinateParts[1],
+    };
+    if (coordinateParts.length >= 3 && Number.isFinite(coordinateParts[2])) {
+      waypoint.elevation = coordinateParts[2];
+    }
+    const description = rest.join('|').trim();
+    if (description) waypoint.description = description;
+    waypoints.push(waypoint);
+  }
+
+  return { points: waypoints };
+}
+
+function formatWaypointLines(waypoints = []) {
+  return waypoints
+    .map((waypoint) =>
+      [
+        waypoint.name,
+        waypoint.type || 'landmark',
+        [waypoint.latitude, waypoint.longitude, waypoint.elevation ?? '']
+          .filter((value, index) => index < 2 || (value !== '' && value !== null && value !== undefined))
+          .join(', '),
+        waypoint.description || '',
+      ].join(' | '),
+    )
+    .join('\n');
+}
+
 function toInitialForm(trail) {
   if (!trail) {
     return {
@@ -52,6 +120,8 @@ function toInitialForm(trail) {
       coverImageUrl: '',
       photos: '',
       coordinates: '',
+      waypoints: '',
+      features: [],
       published: true,
     };
   }
@@ -83,6 +153,8 @@ function toInitialForm(trail) {
           .join(', '),
       )
       .join('\n'),
+    waypoints: formatWaypointLines(trail.waypoints || []),
+    features: trail.features || [],
     published: trail.published !== false,
   };
 }
@@ -97,6 +169,16 @@ export default function TrailForm({ initialTrail = null, onSubmit, submitting = 
   }
 
   const parsedCoordinates = useMemo(() => parseCoordinates(form.coordinates), [form.coordinates]);
+  const parsedWaypoints = useMemo(() => parseWaypoints(form.waypoints), [form.waypoints]);
+
+  function toggleFeature(value) {
+    setForm((current) => ({
+      ...current,
+      features: current.features.includes(value)
+        ? current.features.filter((item) => item !== value)
+        : [...current.features, value],
+    }));
+  }
 
   const previewTrail = useMemo(
     () => ({
@@ -111,9 +193,11 @@ export default function TrailForm({ initialTrail = null, onSubmit, submitting = 
       estimatedDurationMinutes: (Number(form.durationHours) || 0) * 60,
       coverImageUrl: form.coverImageUrl,
       photos: [],
+      features: form.features,
+      waypoints: parsedWaypoints.error ? [] : parsedWaypoints.points,
       coordinates: parsedCoordinates.error ? [] : parsedCoordinates.points,
     }),
-    [form, parsedCoordinates],
+    [form, parsedCoordinates, parsedWaypoints],
   );
 
   async function submit(event) {
@@ -122,6 +206,10 @@ export default function TrailForm({ initialTrail = null, onSubmit, submitting = 
 
     if (parsedCoordinates.error) {
       setError(parsedCoordinates.error);
+      return;
+    }
+    if (parsedWaypoints.error) {
+      setError(parsedWaypoints.error);
       return;
     }
     if (!form.name.trim() || !form.distanceKm) {
@@ -159,6 +247,8 @@ export default function TrailForm({ initialTrail = null, onSubmit, submitting = 
         .map((line) => line.trim())
         .filter(Boolean),
       coordinates: parsedCoordinates.points,
+      waypoints: parsedWaypoints.points,
+      features: form.features,
       published: form.published,
     };
 
@@ -270,6 +360,23 @@ export default function TrailForm({ initialTrail = null, onSubmit, submitting = 
         </fieldset>
 
         <fieldset className="form-section">
+          <legend>Accessibility &amp; amenities</legend>
+          <p className="field-hint">Help hikers find routes that match their needs.</p>
+          <div className="chip-options">
+            {TRAIL_FEATURES.map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                className={`chip ${form.features.includes(item.value) ? 'is-active' : ''}`}
+                onClick={() => toggleFeature(item.value)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset className="form-section">
           <legend>Highlights &amp; tags</legend>
           <label className="field">
             <span>Highlights (one per line)</span>
@@ -292,7 +399,7 @@ export default function TrailForm({ initialTrail = null, onSubmit, submitting = 
             <textarea name="photos" rows={3} value={form.photos} onChange={setField} placeholder={'https://…\nhttps://…'} />
           </label>
           <label className="field">
-            <span>Route waypoints — latitude, longitude, optional elevation (one per line)</span>
+            <span>Route points — latitude, longitude, optional elevation (one per line)</span>
             <textarea
               name="coordinates"
               rows={5}
@@ -300,6 +407,20 @@ export default function TrailForm({ initialTrail = null, onSubmit, submitting = 
               onChange={setField}
               placeholder={'27.6875, 86.7313, 2840\n27.8063, 86.7141, 3440'}
             />
+          </label>
+          <label className="field">
+            <span>Named waypoints — name | type | latitude, longitude[, elevation] | description (one per line)</span>
+            <textarea
+              name="waypoints"
+              rows={5}
+              value={form.waypoints}
+              onChange={setField}
+              placeholder={'Poon Hill viewpoint | viewpoint | 28.4003, 83.6887, 3210 | Sunrise over the Annapurnas\nUlleri village | village | 28.3592, 83.7213, 2070 | Teahouses and water refill'}
+            />
+            {parsedWaypoints.error ? <span className="field-error">{parsedWaypoints.error}</span> : null}
+            <span className="field-hint">
+              Types: {WAYPOINT_TYPE_VALUES.join(', ')}
+            </span>
           </label>
           <label className="checkbox-field">
             <input name="published" type="checkbox" checked={form.published} onChange={setField} />

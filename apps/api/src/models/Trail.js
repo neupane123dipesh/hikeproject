@@ -1,10 +1,31 @@
 import mongoose from 'mongoose';
+import { TRAIL_FEATURE_VALUES, WAYPOINT_TYPE_VALUES } from '@trail-atlas/shared';
 
 const coordinateSchema = new mongoose.Schema(
   {
     latitude: { type: Number, required: true },
     longitude: { type: Number, required: true },
     elevation: { type: Number, default: null },
+  },
+  { _id: false },
+);
+
+const waypointSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, trim: true, maxlength: 120 },
+    type: { type: String, enum: WAYPOINT_TYPE_VALUES, default: 'landmark' },
+    description: { type: String, default: '', maxlength: 300, trim: true },
+    latitude: { type: Number, required: true, min: -90, max: 90 },
+    longitude: { type: Number, required: true, min: -180, max: 180 },
+    elevation: { type: Number, default: null, min: -500, max: 9000 },
+  },
+  { _id: false },
+);
+
+const elevationPointSchema = new mongoose.Schema(
+  {
+    distanceKm: { type: Number, required: true, min: 0, max: 10000 },
+    elevationM: { type: Number, required: true, min: -500, max: 9000 },
   },
   { _id: false },
 );
@@ -38,6 +59,13 @@ const trailSchema = new mongoose.Schema(
     safetyNotes: { type: String, default: '', maxlength: 2000, trim: true },
     highlights: { type: [String], default: [] },
     tags: { type: [String], default: [], index: true },
+    features: {
+      type: [{ type: String, enum: TRAIL_FEATURE_VALUES }],
+      default: [],
+      index: true,
+    },
+    waypoints: { type: [waypointSchema], default: [] },
+    elevationProfile: { type: [elevationPointSchema], default: [] },
     coordinates: { type: [coordinateSchema], default: [] },
     startLocation: {
       type: { type: String, enum: ['Point'] },

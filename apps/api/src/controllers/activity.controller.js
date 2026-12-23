@@ -57,7 +57,7 @@ export async function update(req, res) {
   const item = await Activity.findOneAndUpdate(
     { _id: id, user: req.userId },
     { $set: body },
-    { new: true, runValidators: true },
+    { returnDocument: 'after', runValidators: true },
   );
 
   if (!item) throw notFound('Activity not found');

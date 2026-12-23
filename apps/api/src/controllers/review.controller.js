@@ -45,7 +45,7 @@ export async function upsert(req, res) {
   const review = await Review.findOneAndUpdate(
     { user: req.userId, trail: trail._id },
     { $set: { ...body, user: req.userId, trail: trail._id } },
-    { new: true, upsert: true, setDefaultsOnInsert: true, runValidators: true },
+    { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true, runValidators: true },
   ).populate('user', 'name avatarUrl');
 
   const summary = await recalculateTrailRating(trail._id);
@@ -57,7 +57,7 @@ export async function remove(req, res) {
   const review = await Review.findById(reviewId);
   if (!review) throw notFound('Review not found');
 
-  const trail = await getTrail(String(trail._id), { includeUnpublished: true });
+  const trail = await getTrail(String(review.trail), { includeUnpublished: true });
   const isAuthor = String(review.user) === req.userId;
   const isTrailOwner = String(trail.createdBy?._id || trail.createdBy) === req.userId;
 

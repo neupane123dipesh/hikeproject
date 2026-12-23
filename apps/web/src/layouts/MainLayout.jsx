@@ -1,21 +1,25 @@
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { initials } from '@trail-atlas/shared';
 import { useAuth } from '../hooks/useAuth';
+import { useTheme } from '../hooks/useTheme';
 import Logo from '../components/Logo';
 import Icon from '../components/Icons';
+import { PageLoader } from '../components/EmptyState';
 
 export default function MainLayout() {
   const { user, logout } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#main-content">
+        Skip to main content
+      </a>
       <header className="site-header">
         <div className="container header-inner">
-          <span onClick={() => setMenuOpen(false)}>
-            <Logo />
-          </span>
+          <Logo onClick={() => setMenuOpen(false)} />
 
           <nav className="desktop-nav" aria-label="Main navigation">
             <NavLink to="/routes" end onClick={() => setMenuOpen(false)}>
@@ -52,6 +56,16 @@ export default function MainLayout() {
               </>
             )}
           </div>
+
+          <button
+            className="icon-button theme-toggle"
+            type="button"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          >
+            <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={19} />
+          </button>
 
           <button
             className="menu-toggle"
@@ -95,8 +109,10 @@ export default function MainLayout() {
         ) : null}
       </header>
 
-      <main className="site-main">
-        <Outlet />
+      <main className="site-main" id="main-content">
+        <Suspense fallback={<PageLoader />}>
+          <Outlet />
+        </Suspense>
       </main>
 
       <footer className="site-footer">
@@ -132,6 +148,40 @@ export default function MainLayout() {
           <span>Explore responsibly. Leave no trace.</span>
         </div>
       </footer>
+
+      <nav className="mobile-tabbar" aria-label="Quick navigation">
+        <NavLink to="/" end>
+          <Icon name="home" size={21} />
+          <span>Home</span>
+        </NavLink>
+        <NavLink to="/routes">
+          <Icon name="compass" size={21} />
+          <span>Explore</span>
+        </NavLink>
+        {user ? (
+          <>
+            <NavLink to="/dashboard">
+              <Icon name="book" size={21} />
+              <span>Passport</span>
+            </NavLink>
+            <NavLink to="/profile">
+              <Icon name="user" size={21} />
+              <span>Profile</span>
+            </NavLink>
+          </>
+        ) : (
+          <>
+            <NavLink to="/login">
+              <Icon name="flag" size={21} />
+              <span>Sign in</span>
+            </NavLink>
+            <NavLink to="/register">
+              <Icon name="plus" size={21} />
+              <span>Join</span>
+            </NavLink>
+          </>
+        )}
+      </nav>
     </div>
   );
 }

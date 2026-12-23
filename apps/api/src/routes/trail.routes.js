@@ -3,6 +3,7 @@ import {
   create,
   featured,
   getOne,
+  gpx,
   list,
   meta,
   remove,
@@ -11,6 +12,8 @@ import {
   uploadPhoto,
 } from '../controllers/trail.controller.js';
 import { list as listReviews, remove as removeReview, upsert as upsertReview } from '../controllers/review.controller.js';
+import { create as createReport, list as listReports, remove as removeReport } from '../controllers/report.controller.js';
+import { weather } from '../controllers/weather.controller.js';
 import { optionalAuth, requireAuth } from '../middleware/auth.js';
 import { uploadImage } from '../middleware/upload.js';
 import { validate } from '../middleware/validate.js';
@@ -22,6 +25,7 @@ import {
   updateTrailSchema,
 } from '../validators/trail.validators.js';
 import { reviewIdParamSchema, reviewSchema } from '../validators/review.validators.js';
+import { reportParamsSchema, reportSchema } from '../validators/report.validators.js';
 import { z } from 'zod';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
@@ -53,6 +57,22 @@ router.delete(
   }),
   asyncHandler(removeReview),
 );
+
+router.get('/:idOrSlug/reports', optionalAuth, validate({ params: idOrSlugParamSchema }), asyncHandler(listReports));
+router.post(
+  '/:idOrSlug/reports',
+  requireAuth,
+  validate({ params: idOrSlugParamSchema, body: reportSchema }),
+  asyncHandler(createReport),
+);
+router.delete(
+  '/:idOrSlug/reports/:reportId',
+  requireAuth,
+  validate({ params: reportParamsSchema }),
+  asyncHandler(removeReport),
+);
+router.get('/:idOrSlug/weather', optionalAuth, validate({ params: idOrSlugParamSchema }), asyncHandler(weather));
+router.get('/:idOrSlug/gpx', optionalAuth, validate({ params: idOrSlugParamSchema }), asyncHandler(gpx));
 
 router.get('/:idOrSlug', optionalAuth, validate({ params: idOrSlugParamSchema }), asyncHandler(getOne));
 router.post('/', requireAuth, validate({ body: createTrailSchema }), asyncHandler(create));

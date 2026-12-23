@@ -78,3 +78,234 @@ export function statusLabel(status) {
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(' ');
 }
+
+export const TRAIL_FEATURES = [
+  { value: 'dog-friendly', label: 'Dog-friendly', group: 'accessibility' },
+  { value: 'kid-friendly', label: 'Kid-friendly', group: 'accessibility' },
+  { value: 'stroller-friendly', label: 'Stroller-friendly', group: 'accessibility' },
+  { value: 'wheelchair-friendly', label: 'Wheelchair-friendly', group: 'accessibility' },
+  { value: 'paved', label: 'Paved', group: 'accessibility' },
+  { value: 'viewpoints', label: 'Viewpoints', group: 'features' },
+  { value: 'waterfalls', label: 'Waterfalls', group: 'features' },
+  { value: 'lakes', label: 'Lakes', group: 'features' },
+  { value: 'forests', label: 'Forests', group: 'features' },
+  { value: 'rivers', label: 'Rivers', group: 'features' },
+  { value: 'wildlife', label: 'Wildlife', group: 'features' },
+  { value: 'teahouses', label: 'Teahouses', group: 'features' },
+  { value: 'historic', label: 'Historic sites', group: 'features' },
+  { value: 'camping', label: 'Camping', group: 'features' },
+];
+
+export const TRAIL_FEATURE_VALUES = TRAIL_FEATURES.map((item) => item.value);
+export const TRAIL_FEATURE_LABELS = Object.fromEntries(
+  TRAIL_FEATURES.map((item) => [item.value, item.label]),
+);
+
+export const WAYPOINT_TYPES = [
+  { value: 'viewpoint', label: 'Viewpoint' },
+  { value: 'camp', label: 'Camp' },
+  { value: 'water', label: 'Water source' },
+  { value: 'pass', label: 'Mountain pass' },
+  { value: 'summit', label: 'Summit' },
+  { value: 'village', label: 'Village' },
+  { value: 'teahouse', label: 'Teahouse' },
+  { value: 'parking', label: 'Trailhead' },
+  { value: 'landmark', label: 'Landmark' },
+  { value: 'hazard', label: 'Hazard' },
+];
+
+export const WAYPOINT_TYPE_VALUES = WAYPOINT_TYPES.map((item) => item.value);
+export const WAYPOINT_TYPE_LABELS = Object.fromEntries(
+  WAYPOINT_TYPES.map((item) => [item.value, item.label]),
+);
+
+export const TRAIL_CONDITIONS = [
+  { value: 'clear', label: 'Clear', tone: 'good' },
+  { value: 'muddy', label: 'Muddy', tone: 'warn' },
+  { value: 'snowy', label: 'Snowy', tone: 'info' },
+  { value: 'overgrown', label: 'Overgrown', tone: 'warn' },
+  { value: 'closed', label: 'Closed', tone: 'danger' },
+  { value: 'hazard', label: 'Hazard', tone: 'danger' },
+];
+
+export const TRAIL_CONDITION_VALUES = TRAIL_CONDITIONS.map((item) => item.value);
+export const TRAIL_CONDITION_LABELS = Object.fromEntries(
+  TRAIL_CONDITIONS.map((item) => [item.value, item.label]),
+);
+export const TRAIL_CONDITION_TONES = Object.fromEntries(
+  TRAIL_CONDITIONS.map((item) => [item.value, item.tone]),
+);
+
+export function haversineKm(lat1, lon1, lat2, lon2) {
+  const values = [lat1, lon1, lat2, lon2].map(Number);
+  if (values.some((value) => !Number.isFinite(value))) return null;
+  const [aLat, aLon, bLat, bLon] = values;
+  const toRad = (degrees) => (degrees * Math.PI) / 180;
+  const dLat = toRad(bLat - aLat);
+  const dLon = toRad(bLon - aLon);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+export function relativeTime(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const seconds = Math.round((Date.now() - date.getTime()) / 1000);
+  if (seconds < 60) return 'just now';
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.round(hours / 24);
+  if (days < 30) return `${days}d ago`;
+  const months = Math.round(days / 30);
+  if (months < 12) return `${months}mo ago`;
+  return `${Math.round(months / 12)}y ago`;
+}
+
+const XP_BY_DIFFICULTY = {
+  easy: 40,
+  moderate: 80,
+  hard: 130,
+  expert: 180,
+};
+
+function roundXp(value) {
+  return Math.max(10, Math.round(value / 5) * 5);
+}
+
+export function trailXp(trail = {}) {
+  const distance = Math.max(0, Number(trail.distanceKm) || 0);
+  const gain = Math.max(0, Number(trail.elevationGainM) || 0);
+  const bonus = XP_BY_DIFFICULTY[trail.difficulty] ?? 60;
+  return roundXp(distance * 6 + gain * 0.04 + bonus);
+}
+
+export function activityXp(activity = {}) {
+  const distance = Math.max(0, Number(activity.distanceKm) || 0);
+  const gain = Math.max(0, Number(activity.elevationGainM) || 0);
+  const minutes = Math.max(0, Number(activity.durationSeconds) || 0) / 60;
+  return roundXp(distance * 12 + gain * 0.08 + minutes * 0.4 + 25);
+}
+
+export const ADVENTURE_LEVELS = [
+  { level: 1, title: 'Trail Curious', minXp: 0 },
+  { level: 2, title: 'Valley Wanderer', minXp: 250 },
+  { level: 3, title: 'Ridge Runner', minXp: 700 },
+  { level: 4, title: 'Summit Seeker', minXp: 1400 },
+  { level: 5, title: 'Himalayan Legend', minXp: 2800 },
+  { level: 6, title: 'Trailblazer', minXp: 5000 },
+];
+
+export function levelForXp(totalXp = 0) {
+  const xp = Math.max(0, Number(totalXp) || 0);
+  let current = ADVENTURE_LEVELS[0];
+  for (const level of ADVENTURE_LEVELS) {
+    if (xp >= level.minXp) current = level;
+  }
+  const next = ADVENTURE_LEVELS.find((level) => level.level === current.level + 1) || null;
+  const span = next ? next.minXp - current.minXp : 1;
+  const progress = next
+    ? Math.min(100, Math.round(((xp - current.minXp) / span) * 100))
+    : 100;
+  return {
+    level: current.level,
+    title: current.title,
+    minXp: current.minXp,
+    xp,
+    next: next ? { level: next.level, title: next.title, minXp: next.minXp } : null,
+    progress,
+    xpToNext: next ? Math.max(0, next.minXp - xp) : 0,
+  };
+}
+
+export function computeAchievements({
+  activities = [],
+  favouritesCount = 0,
+  trailsPublished = 0,
+} = {}) {
+  const count = activities.length;
+  const totalDistance = activities.reduce(
+    (sum, activity) => sum + (Number(activity.distanceKm) || 0),
+    0,
+  );
+  const totalElevation = activities.reduce(
+    (sum, activity) => sum + (Number(activity.elevationGainM) || 0),
+    0,
+  );
+  const longestDistance = activities.reduce(
+    (max, activity) => Math.max(max, Number(activity.distanceKm) || 0),
+    0,
+  );
+
+  const list = [
+    {
+      id: 'first-step',
+      title: 'First Step',
+      description: 'Log your first hike',
+      icon: 'flag',
+      progress: Math.min(count, 1),
+      goal: 1,
+    },
+    {
+      id: 'weekend-warrior',
+      title: 'Weekend Warrior',
+      description: 'Log 5 hikes',
+      icon: 'mountain',
+      progress: Math.min(count, 5),
+      goal: 5,
+    },
+    {
+      id: 'century-club',
+      title: 'Century Club',
+      description: 'Walk 100 km in total',
+      icon: 'route',
+      progress: Math.min(Math.round(totalDistance), 100),
+      goal: 100,
+      unit: 'km',
+    },
+    {
+      id: 'sky-high',
+      title: 'Sky High',
+      description: 'Climb 5,000 m in total',
+      icon: 'elevation',
+      progress: Math.min(Math.round(totalElevation), 5000),
+      goal: 5000,
+      unit: 'm',
+    },
+    {
+      id: 'big-day',
+      title: 'Big Day Out',
+      description: 'Log a single hike of 15 km or more',
+      icon: 'compass',
+      progress: Math.min(Math.round(longestDistance), 15),
+      goal: 15,
+      unit: 'km',
+    },
+    {
+      id: 'trail-collector',
+      title: 'Trail Collector',
+      description: 'Save 3 trails for later',
+      icon: 'heart',
+      progress: Math.min(favouritesCount, 3),
+      goal: 3,
+    },
+    {
+      id: 'storyteller',
+      title: 'Storyteller',
+      description: 'Publish a trail for the community',
+      icon: 'edit',
+      progress: Math.min(trailsPublished, 1),
+      goal: 1,
+    },
+  ];
+
+  return list.map((item) => ({
+    ...item,
+    unlocked: item.progress >= item.goal,
+    percent: Math.min(100, Math.round((item.progress / item.goal) * 100)),
+  }));
+}

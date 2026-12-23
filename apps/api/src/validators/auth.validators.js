@@ -21,3 +21,8 @@ export const updateProfileSchema = z
     avatarUrl: z.union([z.string().trim().url(), z.literal('')]).optional(),
   })
   .refine((value) => Object.keys(value).length > 0, { message: 'Provide at least one field to update' });
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Current password is required'),
+  newPassword: z.string().min(8, 'New password must be at least 8 characters').max(128),
+});

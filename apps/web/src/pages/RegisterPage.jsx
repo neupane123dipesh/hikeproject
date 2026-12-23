@@ -4,8 +4,10 @@ import Icon from '../components/Icons';
 import AuthShell from '../components/AuthShell';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 export default function RegisterPage() {
+  usePageTitle('Create account · TrailAtlas');
   const { register } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
@@ -38,7 +40,6 @@ export default function RegisterPage() {
 
   return (
     <AuthShell
-      eyebrow="Join TrailAtlas"
       title="Create your account"
       subtitle="Save trails, track your hikes, and share local knowledge — free forever."
       footer={

@@ -1,7 +1,7 @@
 import User from '../models/User.js';
 import { signToken } from '../utils/tokens.js';
 import { validated } from '../middleware/validate.js';
-import { conflict, unauthorized } from '../utils/HttpError.js';
+import { badRequest, conflict, unauthorized } from '../utils/HttpError.js';
 
 export async function register(req, res) {
   const { name, email, password } = validated(req, 'body');
@@ -36,4 +36,18 @@ export async function updateMe(req, res) {
   Object.assign(req.user, updates);
   await req.user.save();
   res.json({ success: true, user: req.user.toPublicJSON() });
+}
+
+export async function changePassword(req, res) {
+  const { currentPassword, newPassword } = validated(req, 'body');
+  const user = await User.findById(req.userId).select('+passwordHash');
+  if (!user) throw unauthorized();
+
+  if (!(await user.comparePassword(currentPassword))) {
+    throw badRequest('Your current password is incorrect');
+  }
+
+  await user.setPassword(newPassword);
+  await user.save();
+  res.json({ success: true, message: 'Password updated' });
 }

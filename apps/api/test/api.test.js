@@ -4,7 +4,18 @@ import { buildTrailFilter } from '../src/services/trail.service.js';
 import { normaliseCoordinates, toGeoPoint } from '../src/utils/geo.js';
 import { makeSlug, uniqueSlug } from '../src/utils/slug.js';
 import { createTrailSchema, trailQuerySchema } from '../src/validators/trail.validators.js';
-import { registerSchema } from '../src/validators/auth.validators.js';
+import { changePasswordSchema, registerSchema } from '../src/validators/auth.validators.js';
+import { reportSchema } from '../src/validators/report.validators.js';
+import { buildGpx } from '../src/services/gpx.service.js';
+import {
+  buildForecastUrl,
+  clearWeatherCache,
+  describeWeatherCode,
+  getForecast,
+  parseForecast,
+} from '../src/services/weather.service.js';
+import { normaliseElevationProfile, normaliseWaypoints } from '../src/services/trail.service.js';
+import { haversineKm, relativeTime } from '@trail-atlas/shared';
 
 test('buildTrailFilter translates query filters', () => {
   const filter = buildTrailFilter({
@@ -83,4 +94,185 @@ test('registerSchema enforces password length and email format', () => {
     registerSchema.parse({ name: 'Aakash', email: 'Aakash@Example.com', password: 'password123' }),
   );
   assert.throws(() => registerSchema.parse({ name: 'A', email: 'nope', password: 'short' }));
+});
+
+test('buildTrailFilter adds a geospatial radius filter', () => {
+  const filter = buildTrailFilter({ lat: 27.7172, lng: 85.324, radiusKm: 25 });
+  const [coordinates, radius] = filter.startLocation.$geoWithin.$centerSphere;
+  assert.deepEqual(coordinates, [85.324, 27.7172]);
+  assert.ok(radius > 0 && radius < 1);
+  assert.equal(buildTrailFilter({ lat: 27.7 }).startLocation, undefined);
+});
+
+test('changePasswordSchema validates both passwords', () => {
+  assert.doesNotThrow(() => changePasswordSchema.parse({ currentPassword: 'oldpass123', newPassword: 'newpass123' }));
+  assert.throws(() => changePasswordSchema.parse({ currentPassword: 'oldpass123', newPassword: 'short' }));
+  assert.throws(() => changePasswordSchema.parse({ currentPassword: '', newPassword: 'newpass123' }));
+});
+
+test('buildTrailFilter requires every requested feature', () => {
+  const filter = buildTrailFilter({ features: ['dog-friendly', 'kid-friendly'] });
+  assert.deepEqual(filter.features, { $all: ['dog-friendly', 'kid-friendly'] });
+  assert.equal(buildTrailFilter({ features: [] }).features, undefined);
+  assert.equal(buildTrailFilter({ features: 'paved,forests' }).features.$all.length, 2);
+});
+
+test('trail query schema parses feature lists', () => {
+  const parsed = trailQuerySchema.parse({ features: 'dog-friendly, kid-friendly' });
+  assert.deepEqual(parsed.features, ['dog-friendly', 'kid-friendly']);
+  assert.equal(trailQuerySchema.parse({}).features, undefined);
+  assert.throws(() => trailQuerySchema.parse({ features: 'flying' }));
+});
+
+test('trail schema accepts waypoints, features, and elevation profiles', () => {
+  const parsed = createTrailSchema.parse({
+    name: 'Feature Trail',
+    distanceKm: 8,
+    features: ['paved', 'wheelchair-friendly'],
+    waypoints: [
+      {
+        name: 'Viewpoint',
+        type: 'viewpoint',
+        latitude: 27.7,
+        longitude: 85.3,
+        elevation: 1500,
+      },
+    ],
+    elevationProfile: [
+      { distanceKm: 4, elevationM: 1600 },
+      { distanceKm: 0, elevationM: 1400 },
+    ],
+  });
+  assert.equal(parsed.features.length, 2);
+  assert.equal(parsed.waypoints[0].type, 'viewpoint');
+  assert.equal(parsed.elevationProfile.length, 2);
+  assert.throws(() =>
+    createTrailSchema.parse({
+      name: 'Bad feature',
+      distanceKm: 2,
+      features: ['teleport-friendly'],
+    }),
+  );
+  assert.throws(() =>
+    createTrailSchema.parse({
+      name: 'Bad waypoint',
+      distanceKm: 2,
+      waypoints: [{ name: 'Oops', latitude: 200, longitude: 10 }],
+    }),
+  );
+});
+
+test('normalisers clean waypoints and sort elevation profiles', () => {
+  const waypoints = normaliseWaypoints([
+    { name: '  Camp  ', type: 'camp', latitude: '27.7', longitude: '85.3', elevation: '' },
+    { name: 'Broken', latitude: 'x', longitude: 1 },
+  ]);
+  assert.deepEqual(waypoints, [
+    { name: 'Camp', type: 'camp', description: '', latitude: 27.7, longitude: 85.3, elevation: null },
+  ]);
+  const profile = normaliseElevationProfile([
+    { distanceKm: 5, elevationM: 1200 },
+    { distanceKm: 0, elevationM: 1000 },
+    { distanceKm: 'bad', elevationM: 1 },
+  ]);
+  assert.deepEqual(profile, [
+    { distanceKm: 0, elevationM: 1000 },
+    { distanceKm: 5, elevationM: 1200 },
+  ]);
+});
+
+test('reportSchema validates condition reports', () => {
+  assert.doesNotThrow(() => reportSchema.parse({ condition: 'snowy', note: 'Snow above the pass' }));
+  assert.doesNotThrow(() => reportSchema.parse({ condition: 'clear' }));
+  assert.throws(() => reportSchema.parse({ condition: 'lava' }));
+  assert.throws(() => reportSchema.parse({ condition: 'clear', note: 'x'.repeat(601) }));
+});
+
+test('buildGpx exports metadata, waypoints, and track points', () => {
+  const xml = buildGpx({
+    name: 'Test & Trail <1>',
+    summary: 'A "short" walk',
+    slug: 'test-trail',
+    coordinates: [
+      { latitude: 27.7, longitude: 85.3, elevation: 1400 },
+      { latitude: 27.8, longitude: 85.4, elevation: 1700 },
+    ],
+    waypoints: [
+      {
+        name: 'Sunrise <Point>',
+        type: 'viewpoint',
+        description: 'Best at dawn',
+        latitude: 27.75,
+        longitude: 85.35,
+        elevation: 1600,
+      },
+    ],
+    startLocation: { type: 'Point', coordinates: [85.3, 27.7] },
+  });
+  assert.match(xml, /<gpx version="1.1" creator="TrailAtlas"/);
+  assert.match(xml, /<name>Test &amp; Trail &lt;1&gt;<\/name>/);
+  assert.match(xml, /<wpt lat="27.750000" lon="85.350000">/);
+  assert.match(xml, /<name>Sunrise &lt;Point&gt;<\/name>/);
+  assert.equal((xml.match(/<trkpt /g) || []).length, 2);
+  assert.match(xml, /<ele>1700<\/ele>/);
+});
+
+test('weather helpers describe codes, build URLs, and parse forecasts', () => {
+  assert.equal(describeWeatherCode(0).kind, 'clear');
+  assert.equal(describeWeatherCode(95).kind, 'storm');
+  assert.equal(describeWeatherCode(999).description, 'Unknown conditions');
+  const url = buildForecastUrl(27.71724, 85.32401);
+  assert.match(url, /api\.open-meteo\.com\/v1\/forecast/);
+  assert.match(url, /latitude=27\.7172/);
+  assert.match(url, /current=temperature_2m/);
+
+  const parsed = parseForecast({
+    timezone: 'Asia/Kathmandu',
+    elevation: 1400,
+    current: { temperature_2m: 12, apparent_temperature: 10, precipitation: 0, weather_code: 1, wind_speed_10m: 8 },
+    daily: {
+      time: ['2026-12-23'],
+      weather_code: [3],
+      temperature_2m_max: [15],
+      temperature_2m_min: [4],
+      precipitation_probability_max: [20],
+      wind_speed_10m_max: [14],
+      sunrise: ['2026-12-23T06:50'],
+      sunset: ['2026-12-23T17:10'],
+    },
+  });
+  assert.equal(parsed.current.description, 'Mainly clear');
+  assert.equal(parsed.daily[0].maxC, 15);
+  assert.equal(parsed.daily[0].kind, 'cloudy');
+  assert.equal(parseForecast(null), null);
+});
+
+test('getForecast caches successful responses', async () => {
+  clearWeatherCache();
+  let calls = 0;
+  const fetchImpl = async () => {
+    calls += 1;
+    return {
+      ok: true,
+      json: async () => ({
+        current: { temperature_2m: 5, weather_code: 0 },
+        daily: { time: ['2026-12-23'], weather_code: [0], temperature_2m_max: [8], temperature_2m_min: [1] },
+      }),
+    };
+  };
+  const first = await getForecast(28.1, 85.2, { fetchImpl, now: 1000 });
+  const second = await getForecast(28.1, 85.2, { fetchImpl, now: 2000 });
+  assert.equal(calls, 1);
+  assert.equal(first.cached, false);
+  assert.equal(second.cached, true);
+  assert.equal(second.current.kind, 'clear');
+  clearWeatherCache();
+});
+
+test('shared geo and time helpers work', () => {
+  const distance = haversineKm(27.7172, 85.324, 27.8063, 86.7141);
+  assert.ok(distance > 130 && distance < 150);
+  assert.equal(haversineKm('x', 1, 2, 3), null);
+  assert.equal(relativeTime(new Date()), 'just now');
+  assert.equal(relativeTime(new Date(Date.now() - 3 * 60 * 60 * 1000)), '3h ago');
 });

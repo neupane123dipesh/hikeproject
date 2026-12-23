@@ -1,6 +1,6 @@
 import { createApiClient } from '@trail-atlas/api-client';
 
-const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:4000';
+const baseUrl = (import.meta.env.VITE_API_URL ?? 'http://localhost:4000').replace(/\/$/, '');
 const client = createApiClient(baseUrl);
 
 export const TOKEN_KEY = 'trailatlas_token';
@@ -62,6 +62,19 @@ export const api = {
       body: JSON.stringify({ photoUrl }),
     }),
 
+  trailReports: (idOrSlug) => request(`/api/trails/${encodeURIComponent(idOrSlug)}/reports`),
+  createTrailReport: (idOrSlug, body) =>
+    request(`/api/trails/${encodeURIComponent(idOrSlug)}/reports`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  deleteTrailReport: (idOrSlug, reportId) =>
+    request(`/api/trails/${encodeURIComponent(idOrSlug)}/reports/${reportId}`, {
+      method: 'DELETE',
+    }),
+  trailWeather: (idOrSlug) => request(`/api/trails/${encodeURIComponent(idOrSlug)}/weather`),
+  trailGpxUrl: (idOrSlug) => `${baseUrl}/api/trails/${encodeURIComponent(idOrSlug)}/gpx`,
+
   trailReviews: (idOrSlug) => request(`/api/trails/${encodeURIComponent(idOrSlug)}/reviews`),
   upsertReview: (idOrSlug, body) =>
     request(`/api/trails/${encodeURIComponent(idOrSlug)}/reviews`, {
@@ -75,6 +88,8 @@ export const api = {
   login: (body) => request('/api/auth/login', { method: 'POST', body: JSON.stringify(body) }),
   me: () => request('/api/auth/me'),
   updateMe: (body) => request('/api/auth/me', { method: 'PATCH', body: JSON.stringify(body) }),
+  changePassword: (body) =>
+    request('/api/auth/password', { method: 'PATCH', body: JSON.stringify(body) }),
 
   favourites: () => request('/api/favourites'),
   favourite: (trailId) => request(`/api/favourites/${trailId}`, { method: 'PUT' }),

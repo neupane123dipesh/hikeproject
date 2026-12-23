@@ -3,6 +3,7 @@ import Trail from '../models/Trail.js';
 import Review from '../models/Review.js';
 import Favourite from '../models/Favourite.js';
 import Activity from '../models/Activity.js';
+import TrailReport from '../models/TrailReport.js';
 import { notFound } from '../utils/HttpError.js';
 import { uniqueSlug } from '../utils/slug.js';
 import { normaliseCoordinates, toGeoPoint } from '../utils/geo.js';
@@ -45,6 +46,15 @@ export function buildTrailFilter(query = {}) {
   if (query.tag) filter.tags = new RegExp(`^${escapeRegex(query.tag)}$`, 'i');
   if (query.featured === 'true') filter.featured = true;
 
+  const featureList = Array.isArray(query.features)
+    ? query.features
+    : query.features
+      ? String(query.features).split(',').map((item) => item.trim()).filter(Boolean)
+      : [];
+  if (featureList.length) {
+    filter.features = { $all: featureList };
+  }
+
   if (query.minDistance !== undefined || query.maxDistance !== undefined) {
     filter.distanceKm = {};
     if (query.minDistance !== undefined) filter.distanceKm.$gte = query.minDistance;
@@ -59,6 +69,15 @@ export function buildTrailFilter(query = {}) {
 
   if (query.maxDuration !== undefined) {
     filter.estimatedDurationMinutes = { $lte: query.maxDuration };
+  }
+
+  if (Number.isFinite(query.lat) && Number.isFinite(query.lng)) {
+    const radiusKm = Number.isFinite(query.radiusKm) ? query.radiusKm : 50;
+    filter.startLocation = {
+      $geoWithin: {
+        $centerSphere: [[query.lng, query.lat], radiusKm / 6378.1],
+      },
+    };
   }
 
   if (query.search) {
@@ -115,7 +134,7 @@ export async function getTrail(idOrSlug, { includeUnpublished = false } = {}) {
   const trail = await Trail.findOneAndUpdate(
     filter,
     includeUnpublished ? {} : { $inc: { viewCount: 1 } },
-    { new: true },
+    { returnDocument: 'after' },
   ).populate('createdBy', 'name avatarUrl');
 
   if (!trail) throw notFound('Trail not found');
@@ -163,6 +182,34 @@ export async function getTrailMeta() {
   };
 }
 
+export function normaliseWaypoints(waypoints = []) {
+  return waypoints
+    .map((waypoint) => ({
+      name: String(waypoint.name || '').trim(),
+      type: waypoint.type || 'landmark',
+      description: String(waypoint.description || '').trim(),
+      latitude: Number(waypoint.latitude),
+      longitude: Number(waypoint.longitude),
+      elevation: waypoint.elevation === null || waypoint.elevation === undefined || waypoint.elevation === '' ? null : Number(waypoint.elevation),
+    }))
+    .filter(
+      (waypoint) =>
+        waypoint.name &&
+        Number.isFinite(waypoint.latitude) &&
+        Number.isFinite(waypoint.longitude),
+    );
+}
+
+export function normaliseElevationProfile(profile = []) {
+  return profile
+    .map((point) => ({
+      distanceKm: Number(point.distanceKm),
+      elevationM: Number(point.elevationM),
+    }))
+    .filter((point) => Number.isFinite(point.distanceKm) && Number.isFinite(point.elevationM))
+    .sort((a, b) => a.distanceKm - b.distanceKm);
+}
+
 export async function createTrail(userId, data) {
   const coordinates = normaliseCoordinates(data.coordinates || []);
   const photos = data.photos || [];
@@ -175,6 +222,9 @@ export async function createTrail(userId, data) {
     coverImageUrl: data.coverImageUrl || photos[0] || '',
     tags: cleanList(data.tags || [], true),
     highlights: cleanList(data.highlights || []),
+    features: cleanList(data.features || [], true),
+    waypoints: normaliseWaypoints(data.waypoints || []),
+    elevationProfile: normaliseElevationProfile(data.elevationProfile || []),
     startLocation: coordinates.length
       ? toGeoPoint(coordinates[0].latitude, coordinates[0].longitude)
       : undefined,
@@ -199,6 +249,9 @@ export async function updateTrail(trail, data) {
 
   if (data.tags) updates.tags = cleanList(data.tags, true);
   if (data.highlights) updates.highlights = cleanList(data.highlights);
+  if (data.features) updates.features = cleanList(data.features, true);
+  if (data.waypoints) updates.waypoints = normaliseWaypoints(data.waypoints);
+  if (data.elevationProfile) updates.elevationProfile = normaliseElevationProfile(data.elevationProfile);
 
   Object.assign(trail, updates);
   if (clearStartLocation) trail.set('startLocation', undefined);
@@ -215,6 +268,7 @@ export async function deleteTrail(trail) {
   await Promise.all([
     Review.deleteMany({ trail: trail._id }),
     Favourite.deleteMany({ trail: trail._id }),
+    TrailReport.deleteMany({ trail: trail._id }),
     Activity.updateMany({ trail: trail._id }, { $set: { trail: null } }),
     Trail.deleteOne({ _id: trail._id }),
   ]);

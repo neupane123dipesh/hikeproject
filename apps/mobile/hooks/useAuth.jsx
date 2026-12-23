@@ -1,5 +1,4 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import * as SecureStore from 'expo-secure-store';
 import { mobileApi, saveToken, clearToken } from '../services/api';
 
 const AuthContext = createContext(null);
@@ -9,14 +8,49 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    mobileApi.me().then(({ user }) => setUser(user)).catch(() => clearToken()).finally(() => setLoading(false));
+    let active = true;
+    mobileApi
+      .me()
+      .then(({ user: current }) => {
+        if (active) setUser(current);
+      })
+      .catch(() => clearToken())
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
-  async function login(email, password) { const result = await mobileApi.login({ email, password }); await saveToken(result.token); setUser(result.user); }
-  async function register(name, email, password) { const result = await mobileApi.register({ name, email, password }); await saveToken(result.token); setUser(result.user); }
-  async function logout() { await clearToken(); setUser(null); }
+  async function login(email, password) {
+    const result = await mobileApi.login({ email, password });
+    await saveToken(result.token);
+    setUser(result.user);
+    return result.user;
+  }
 
-  return <AuthContext.Provider value={{ user, loading, login, register, logout }}>{children}</AuthContext.Provider>;
+  async function register(name, email, password) {
+    const result = await mobileApi.register({ name, email, password });
+    await saveToken(result.token);
+    setUser(result.user);
+    return result.user;
+  }
+
+  async function logout() {
+    await clearToken();
+    setUser(null);
+  }
+
+  return (
+    <AuthContext.Provider value={{ user, loading, login, register, logout }}>
+      {children}
+    </AuthContext.Provider>
+  );
 }
 
-export function useAuth() { return useContext(AuthContext); }
+export function useAuth() {
+  const value = useContext(AuthContext);
+  if (!value) throw new Error('useAuth must be used inside AuthProvider');
+  return value;
+}

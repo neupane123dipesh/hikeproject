@@ -50,6 +50,7 @@ export function createApp() {
       version: '1.0.0',
       documentation: '/api/health',
       endpoints: ['/api/auth', '/api/trails', '/api/favourites', '/api/activities', '/api/users'],
+      features: ['reviews', 'reports', 'weather', 'gpx', 'uploads'],
     });
   });
 

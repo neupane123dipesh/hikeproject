@@ -4,8 +4,10 @@ import Icon from '../components/Icons';
 import AuthShell from '../components/AuthShell';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 export default function LoginPage() {
+  usePageTitle('Sign in · TrailAtlas');
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -38,7 +40,6 @@ export default function LoginPage() {
 
   return (
     <AuthShell
-      eyebrow="Welcome back"
       title="Sign in"
       subtitle="Pick up where you left off and keep exploring."
       footer={

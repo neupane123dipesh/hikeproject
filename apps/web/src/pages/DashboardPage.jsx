@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   DIFFICULTY_LABELS,
+  activityXp,
+  computeAchievements,
   formatDate,
   formatElevation,
   formatSeconds,
+  levelForXp,
 } from '@trail-atlas/shared';
 import Icon from '../components/Icons';
 import TrailCard from '../components/TrailCard';
@@ -12,6 +15,7 @@ import EmptyState, { PageLoader } from '../components/EmptyState';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
 import { api, assetUrl } from '../services/api';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 function emptyActivityForm() {
   return {
@@ -26,15 +30,18 @@ function emptyActivityForm() {
 }
 
 export default function DashboardPage() {
+  usePageTitle('Dashboard · TrailAtlas');
   const { user } = useAuth();
   const toast = useToast();
+  const [searchParams] = useSearchParams();
+  const logTrailId = searchParams.get('log');
   const [loading, setLoading] = useState(true);
   const [activities, setActivities] = useState([]);
   const [summary, setSummary] = useState(null);
   const [favourites, setFavourites] = useState([]);
   const [myTrails, setMyTrails] = useState([]);
   const [allTrails, setAllTrails] = useState([]);
-  const [showForm, setShowForm] = useState(false);
+  const [showForm, setShowForm] = useState(Boolean(logTrailId));
   const [form, setForm] = useState(emptyActivityForm);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -55,6 +62,23 @@ export default function DashboardPage() {
         setFavourites(favouriteResult.items || []);
         setMyTrails(myTrailResult.items || []);
         setAllTrails(trailResult.items || []);
+        if (logTrailId) {
+          const trails = [...(trailResult.items || []), ...(myTrailResult.items || [])];
+          const linked = trails.find(
+            (trail) => String(trail._id) === logTrailId || String(trail.slug) === logTrailId,
+          );
+          if (linked) {
+            setForm({
+              ...emptyActivityForm(),
+              trail: linked._id,
+              title: linked.name || '',
+              distanceKm: linked.distanceKm ?? '',
+              elevationGainM: linked.elevationGainM ?? '',
+              durationMinutes: linked.estimatedDurationMinutes ?? '',
+            });
+          }
+          setShowForm(true);
+        }
       })
       .catch((err) => {
         if (active) setError(err.message);
@@ -65,7 +89,7 @@ export default function DashboardPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [logTrailId]);
 
   const trailOptions = useMemo(() => {
     const seen = new Map();
@@ -92,10 +116,19 @@ export default function DashboardPage() {
         durationSeconds: Math.round((Number(form.durationMinutes) || 0) * 60),
         notes: form.notes || undefined,
       });
+      const xpGain = activityXp({
+        distanceKm: Number(form.distanceKm) || 0,
+        elevationGainM: Number(form.elevationGainM) || 0,
+        durationSeconds: Math.round((Number(form.durationMinutes) || 0) * 60),
+      });
+      const nextLevel = levelForXp(totalXp + xpGain);
       await refreshActivities();
       setForm(emptyActivityForm());
       setShowForm(false);
-      toast.success('Hike logged — nice work!');
+      toast.success(`Hike logged — +${xpGain} XP added to your passport!`);
+      if (nextLevel.level > level.level) {
+        toast.success(`Level up! You are now a ${nextLevel.title}.`);
+      }
     } catch (err) {
       toast.error(err.message);
     } finally {
@@ -131,14 +164,30 @@ export default function DashboardPage() {
   const activityCount = summary?.count ?? activities.length;
   const totalDistance = summary?.distanceKm ?? 0;
   const totalElevation = summary?.elevationGainM ?? 0;
+  const totalXp = activities.reduce((sum, activity) => sum + activityXp(activity), 0);
+  const level = levelForXp(totalXp);
+  const achievements = computeAchievements({
+    activities,
+    favouritesCount: favourites.length,
+    trailsPublished: myTrails.filter((trail) => trail.published).length,
+  });
+  const unlockedCount = achievements.filter((achievement) => achievement.unlocked).length;
+  const previewXp = activityXp({
+    distanceKm: Number(form.distanceKm) || 0,
+    elevationGainM: Number(form.elevationGainM) || 0,
+    durationSeconds: Math.round((Number(form.durationMinutes) || 0) * 60),
+  });
+  const hasFormEffort =
+    Number(form.distanceKm) > 0 ||
+    Number(form.elevationGainM) > 0 ||
+    Number(form.durationMinutes) > 0;
 
   return (
     <div className="container dashboard-page">
       <div className="dashboard-head">
         <div>
-          <span className="eyebrow">Your base camp</span>
           <h1>Welcome back, {firstName}.</h1>
-          <p>Track your adventures, revisit saved trails, and share new routes with the community.</p>
+          <p>Your next good story is one trail away. Log hikes, earn XP, collect badges, and drag your friends along.</p>
         </div>
         <div className="dashboard-head-actions">
           <button type="button" className="btn btn-primary" onClick={() => setShowForm((open) => !open)}>
@@ -152,42 +201,14 @@ export default function DashboardPage() {
 
       {error ? <p className="form-error">{error}</p> : null}
 
-      <div className="stat-cards">
-        <article className="stat-card">
-          <span className="stat-card-icon forest"><Icon name="route" size={21} /></span>
-          <div>
-            <strong>{Number(totalDistance).toFixed(1)} km</strong>
-            <span>Total distance</span>
-          </div>
-        </article>
-        <article className="stat-card">
-          <span className="stat-card-icon clay"><Icon name="flag" size={21} /></span>
-          <div>
-            <strong>{activityCount}</strong>
-            <span>Hikes logged</span>
-          </div>
-        </article>
-        <article className="stat-card">
-          <span className="stat-card-icon moss"><Icon name="elevation" size={21} /></span>
-          <div>
-            <strong>{formatElevation(totalElevation)}</strong>
-            <span>Elevation climbed</span>
-          </div>
-        </article>
-        <article className="stat-card">
-          <span className="stat-card-icon sun"><Icon name="heart" size={21} /></span>
-          <div>
-            <strong>{favourites.length}</strong>
-            <span>Saved trails</span>
-          </div>
-        </article>
-      </div>
-
       {showForm ? (
         <section className="panel activity-form-panel">
           <div className="panel-heading">
             <h2>Log a hike</h2>
-            <span className="muted-small">Add a past or planned adventure</span>
+            <span className="xp-chip">
+              <Icon name="sparkles" size={14} />
+              {hasFormEffort ? `+${previewXp} XP` : 'Earn XP for every hike'}
+            </span>
           </div>
           <form className="form-grid-3" onSubmit={addActivity}>
             <label className="field span-2">
@@ -244,6 +265,109 @@ export default function DashboardPage() {
         </section>
       ) : null}
 
+      <section className="adventure-hero">
+        <div className="adventure-hero-copy">
+          <div className="level-row">
+            <span className="level-badge">LV {level.level}</span>
+            <div>
+              <h2>{level.title}</h2>
+              <p>
+                {level.next
+                  ? `${level.xpToNext} XP to unlock ${level.next.title}`
+                  : 'Top level unlocked — certified Trailblazer.'}
+              </p>
+            </div>
+          </div>
+          <div
+            className="xp-bar"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={level.progress}
+            aria-label="Level progress"
+          >
+            <span style={{ width: `${level.progress}%` }} />
+          </div>
+          <div className="xp-meta">
+            <span>
+              <strong>{totalXp}</strong> total XP
+            </span>
+            <span>{level.progress}% to next level</span>
+          </div>
+        </div>
+        <div className="adventure-hero-badge">
+          <Icon name="sparkles" size={28} />
+          <strong>
+            {unlockedCount}/{achievements.length}
+          </strong>
+          <span>badges unlocked</span>
+        </div>
+      </section>
+
+      <div className="stat-cards">
+        <article className="stat-card">
+          <span className="stat-card-icon forest"><Icon name="route" size={21} /></span>
+          <div>
+            <strong>{Number(totalDistance).toFixed(1)} km</strong>
+            <span>Total distance</span>
+          </div>
+        </article>
+        <article className="stat-card">
+          <span className="stat-card-icon clay"><Icon name="flag" size={21} /></span>
+          <div>
+            <strong>{activityCount}</strong>
+            <span>Hikes logged</span>
+          </div>
+        </article>
+        <article className="stat-card">
+          <span className="stat-card-icon moss"><Icon name="elevation" size={21} /></span>
+          <div>
+            <strong>{formatElevation(totalElevation)}</strong>
+            <span>Elevation climbed</span>
+          </div>
+        </article>
+        <article className="stat-card">
+          <span className="stat-card-icon sun"><Icon name="heart" size={21} /></span>
+          <div>
+            <strong>{favourites.length}</strong>
+            <span>Saved trails</span>
+          </div>
+        </article>
+      </div>
+
+      <section className="panel achievements-panel">
+        <div className="panel-heading">
+          <h2>Badges &amp; milestones</h2>
+          <span className="muted-small">
+            {unlockedCount} of {achievements.length} unlocked — keep collecting!
+          </span>
+        </div>
+        <div className="achievement-grid">
+          {achievements.map((achievement) => (
+            <article
+              key={achievement.id}
+              className={`achievement-card ${achievement.unlocked ? 'is-unlocked' : ''}`}
+            >
+              <span className="achievement-icon">
+                <Icon name={achievement.icon} size={20} />
+              </span>
+              <div className="achievement-body">
+                <strong>{achievement.title}</strong>
+                <p>{achievement.description}</p>
+                <div className="achievement-progress">
+                  <span style={{ width: `${achievement.percent}%` }} />
+                </div>
+                <small>
+                  {achievement.unlocked
+                    ? 'Unlocked — nice work!'
+                    : `${achievement.progress} / ${achievement.goal}${achievement.unit ? ` ${achievement.unit}` : ''}`}
+                </small>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
       <div className="dashboard-columns">
         <section className="panel">
           <div className="panel-heading">
@@ -267,6 +391,7 @@ export default function DashboardPage() {
                     <span>{activity.distanceKm ? `${activity.distanceKm} km` : '—'}</span>
                     <span>{activity.elevationGainM ? `${activity.elevationGainM} m` : '—'}</span>
                     <span>{formatSeconds(activity.durationSeconds)}</span>
+                    <span className="activity-xp">+{activityXp(activity)} XP</span>
                   </div>
                   <button
                     type="button"
@@ -282,8 +407,8 @@ export default function DashboardPage() {
           ) : (
             <EmptyState
               icon="route"
-              title="No hikes logged yet"
-              text="Log your first adventure and start building your trail history."
+              title="Your first quest awaits"
+              text="Log a hike to earn XP, unlock your First Step badge, and start building your trail legend."
             >
               <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowForm(true)}>
                 <Icon name="plus" size={16} /> Log a hike
@@ -351,7 +476,6 @@ export default function DashboardPage() {
       <section className="dashboard-saved">
         <div className="section-heading">
           <div>
-            <span className="eyebrow">Wish list</span>
             <h2>Saved trails</h2>
           </div>
           <Link className="btn btn-outline btn-sm" to="/routes">
