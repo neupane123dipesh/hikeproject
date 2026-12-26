@@ -15,11 +15,12 @@ export default function AuthShell({ title, subtitle, children, footer }) {
           <Logo light />
         </div>
         <div className="auth-visual-content">
-          <h2>Every great hike starts with a good plan.</h2>
+          <span className="auth-visual-kicker">Field notebook · Nepal</span>
+          <h2>Routes, conditions and local knowledge from people who walked them.</h2>
           <ul>
-            <li><Icon name="check" size={17} /> Save trails and build your wish list</li>
-            <li><Icon name="check" size={17} /> Log hikes and track your progress</li>
-            <li><Icon name="check" size={17} /> Share route notes with other hikers</li>
+            <li><Icon name="check" size={17} /> Save routes for the season ahead</li>
+            <li><Icon name="check" size={17} /> Log hikes and track distance and ascent</li>
+            <li><Icon name="check" size={17} /> Share conditions and route notes</li>
           </ul>
         </div>
       </div>

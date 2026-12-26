@@ -15,6 +15,8 @@ export default function ProfilePage() {
     location: user?.location || '',
     bio: user?.bio || '',
     avatarUrl: user?.avatarUrl || '',
+    emergencyContactName: user?.emergencyContactName || '',
+    emergencyContactPhone: user?.emergencyContactPhone || '',
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -64,6 +66,8 @@ export default function ProfilePage() {
         location: form.location.trim(),
         bio: form.bio.trim(),
         avatarUrl: form.avatarUrl.trim(),
+        emergencyContactName: form.emergencyContactName.trim(),
+        emergencyContactPhone: form.emergencyContactPhone.trim(),
       });
       toast.success('Profile updated');
     } catch (err) {
@@ -106,7 +110,7 @@ export default function ProfilePage() {
         <div className="editor-heading">
           <div>
             <h1>Profile &amp; settings</h1>
-            <p>Tell the TrailAtlas community a little about yourself.</p>
+            <p>Keep your hiker details and emergency contact current.</p>
           </div>
         </div>
       </div>
@@ -178,6 +182,31 @@ export default function ProfilePage() {
                 <span>Bio</span>
                 <textarea name="bio" rows={4} maxLength={500} value={form.bio} onChange={setField} placeholder="Share your hiking style and favourite regions." />
               </label>
+              <div className="field-row">
+                <label className="field">
+                  <span>Emergency contact name</span>
+                  <input
+                    name="emergencyContactName"
+                    type="text"
+                    maxLength={80}
+                    value={form.emergencyContactName}
+                    onChange={setField}
+                    placeholder="Who should we call in an emergency?"
+                  />
+                </label>
+                <label className="field">
+                  <span>Emergency contact phone</span>
+                  <input
+                    name="emergencyContactPhone"
+                    type="tel"
+                    maxLength={40}
+                    value={form.emergencyContactPhone}
+                    onChange={setField}
+                    placeholder="+977 98…"
+                  />
+                  <small className="field-hint">Used by SOS shortcuts in Trek Mode.</small>
+                </label>
+              </div>
               <div className="form-actions">
                 <button className="btn btn-primary" type="submit" disabled={saving}>
                   {saving ? 'Saving…' : 'Save profile'}

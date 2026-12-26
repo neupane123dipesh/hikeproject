@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
+  DIFFICULTY_LABELS,
   TRAIL_CONDITIONS,
   TRAIL_CONDITION_LABELS,
   TRAIL_CONDITION_TONES,
@@ -17,6 +18,7 @@ import FavouriteButton from '../components/FavouriteButton';
 import TrailMap from '../components/TrailMap';
 import ElevationProfile from '../components/ElevationProfile';
 import WeatherCard from '../components/WeatherCard';
+import GuideCards from '../components/GuideCards';
 import { PageLoader } from '../components/EmptyState';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
@@ -33,6 +35,7 @@ export default function RouteDetailsPage() {
   const [viewer, setViewer] = useState({ isFavourite: false, review: null });
   const [reviews, setReviews] = useState({ items: [], summary: null });
   const [reports, setReports] = useState({ items: [], summary: null });
+  const [guide, setGuide] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reviewForm, setReviewForm] = useState({ rating: 0, title: '', comment: '' });
@@ -53,13 +56,15 @@ export default function RouteDetailsPage() {
       api.trail(routeId),
       api.trailReviews(routeId),
       api.trailReports(routeId).catch(() => ({ items: [], summary: null })),
+      api.trailGuide(routeId).catch(() => null),
     ])
-      .then(([trailResult, reviewResult, reportResult]) => {
+      .then(([trailResult, reviewResult, reportResult, guideResult]) => {
         if (!active) return;
         setTrail(trailResult.item);
         setViewer(trailResult.viewer || { isFavourite: false, review: null });
         setReviews({ items: reviewResult.items || [], summary: reviewResult.summary || null });
         setReports({ items: reportResult.items || [], summary: reportResult.summary || null });
+        setGuide(guideResult?.item || null);
         if (trailResult.viewer?.review) {
           const existing = trailResult.viewer.review;
           setReviewForm({
@@ -262,6 +267,9 @@ export default function RouteDetailsPage() {
     ? `https://www.google.com/maps/search/?api=1&query=${startCoordinates[1]},${startCoordinates[0]}`
     : null;
   const logHikeUrl = user ? `/dashboard?log=${encodeURIComponent(trail._id)}` : '/login';
+  const trekPath = `/routes/${trail.slug || trail._id}/trek`;
+  const trekUrl = user ? trekPath : '/login';
+  const trekLinkState = user ? undefined : { from: trekPath };
 
   return (
     <div className="detail-page">
@@ -270,28 +278,45 @@ export default function RouteDetailsPage() {
           <Icon name="arrow-left" size={16} /> Back to all routes
         </Link>
 
-        <header className="detail-hero">
-          {trail.coverImage || trail.coverImageUrl || trail.photos?.[0] ? (
-            <img src={assetUrl(trail.coverImage || trail.coverImageUrl || trail.photos?.[0])} alt={trail.name} />
-          ) : null}
-          <div className="detail-hero-shade" />
+        <header className="detail-hero detail-hero-editorial">
+          <div className="detail-hero-media">
+            {trail.coverImage || trail.coverImageUrl || trail.photos?.[0] ? (
+              <img src={assetUrl(trail.coverImage || trail.coverImageUrl || trail.photos?.[0])} alt={trail.name} />
+            ) : (
+              <span className="detail-hero-fallback">
+                <Icon name="mountain" size={46} />
+                <span>Route photography</span>
+              </span>
+            )}
+            <span className="detail-hero-plate">
+              Route file / {trail.region || trail.country || 'Nepal'}
+            </span>
+          </div>
           <div className="detail-hero-content">
-            <div className="detail-badges">
-              <span className={`badge badge-${trail.difficulty}`}>{trail.difficulty}</span>
-              <span className="pill pill-light">{String(trail.routeType).replace(/-/g, ' ')}</span>
-              {trail.featured ? <span className="pill pill-accent">Featured</span> : null}
-              <span className="pill pill-accent">+{xpReward} XP quest</span>
-            </div>
-            <h1>{trail.name}</h1>
-            <div className="detail-hero-meta">
-              <span>
-                <Icon name="map-pin" size={16} />
+            <div className="detail-hero-copy">
+              <p className="detail-eyebrow">
+                <Icon name="map-pin" size={15} />
                 {[trail.region, trail.country].filter(Boolean).join(', ')}
-              </span>
-              <span>
-                <Stars value={trail.ratingAverage} count={trail.ratingCount} size={16} />
-              </span>
+              </p>
+              <div className="detail-badges">
+                <span className={`badge badge-${trail.difficulty}`}>
+                  {DIFFICULTY_LABELS[trail.difficulty] || trail.difficulty}
+                </span>
+                <span className="detail-tag">{String(trail.routeType).replace(/-/g, ' ')}</span>
+                {trail.featured ? <span className="detail-tag detail-tag-strong">Field pick</span> : null}
+                <span className="detail-tag detail-tag-xp">+{xpReward} XP</span>
+              </div>
+              <h1>{trail.name}</h1>
+              {trail.summary ? <p className="detail-hero-summary">{trail.summary}</p> : null}
             </div>
+            <aside className="detail-hero-rating" aria-label="Community rating">
+              <span className="detail-rating-label">Hiker rating</span>
+              <strong>{trail.ratingAverage ? Number(trail.ratingAverage).toFixed(1) : '—'}</strong>
+              <Stars value={trail.ratingAverage || 0} size={17} showValue={false} />
+              <span className="detail-rating-count">
+                {trail.ratingCount ? `${trail.ratingCount} review${trail.ratingCount === 1 ? '' : 's'}` : 'No reviews yet'}
+              </span>
+            </aside>
           </div>
         </header>
 
@@ -346,6 +371,23 @@ export default function RouteDetailsPage() {
             </section>
 
             <WeatherCard trailSlug={trail.slug || trail._id} />
+
+            {guide ? (
+              <section className="panel detail-guide-panel">
+                <div className="panel-heading">
+                  <div>
+                    <h2>Best-reviewed locally</h2>
+                    <span className="muted-small">
+                      Stays, food &amp; things to do around {guide.region || trail.region}
+                    </span>
+                  </div>
+                  <Link className="btn btn-outline btn-sm" to={trekUrl} state={trekLinkState}>
+                    <Icon name="navigation" size={15} /> Plan in Trek Mode
+                  </Link>
+                </div>
+                <GuideCards guide={guide} compact initialTab="stay" />
+              </section>
+            ) : null}
 
             <section className="panel">
               <h2>About this trail</h2>
@@ -712,7 +754,7 @@ export default function RouteDetailsPage() {
                             ) : null}
                           </div>
                         </div>
-                        {review.title ? <h4>{review.title}</h4> : null}
+                        {review.title ? <h3>{review.title}</h3> : null}
                         {review.comment ? <p>{review.comment}</p> : null}
                       </article>
                     );
@@ -726,6 +768,10 @@ export default function RouteDetailsPage() {
 
           <aside className="detail-side">
             <div className="panel sticky-card">
+              <Link className="btn btn-primary trek-start-cta" to={trekUrl} state={trekLinkState}>
+                <Icon name="navigation" size={17} />
+                <span>{user ? 'Start Trek Mode' : 'Sign in to start Trek Mode'}</span>
+              </Link>
               <div className="side-actions">
                 <FavouriteButton
                   trailId={trail._id}
@@ -781,14 +827,14 @@ export default function RouteDetailsPage() {
               <div className="quest-card">
                 <div className="quest-card-head">
                   <span className="quest-label">
-                    <Icon name="sparkles" size={15} /> Trail quest
+                    <Icon name="flag" size={15} /> Trail reward
                   </span>
                   <strong className="quest-xp">+{xpReward} XP</strong>
                 </div>
                 <p>
                   {trail.difficulty === 'hard' || trail.difficulty === 'expert'
-                    ? 'Big climb, big bragging rights. Log this hike to claim your XP and flex that summit badge.'
-                    : 'Log this hike to claim your XP, climb the adventure ranks, and keep your streak story going.'}
+                    ? 'A demanding climb. Log it to claim your XP and add the ascent to your passport.'
+                    : 'Log this hike to claim your XP and add the distance to your passport.'}
                 </p>
                 <Link
                   className={`btn btn-sm btn-block ${user ? 'btn-accent' : 'btn-outline'}`}
@@ -864,8 +910,8 @@ export default function RouteDetailsPage() {
         >
           <Icon name="share" size={17} />
         </button>
-        <Link className="btn btn-primary btn-sm detail-mobile-log" to={logHikeUrl}>
-          <Icon name="flag" size={16} /> Log this hike
+        <Link className="btn btn-primary btn-sm detail-mobile-log" to={trekUrl} state={trekLinkState}>
+          <Icon name="navigation" size={16} /> Start trek
         </Link>
       </div>
     </div>

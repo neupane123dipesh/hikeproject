@@ -10,6 +10,7 @@ import trailRoutes from './routes/trail.routes.js';
 import activityRoutes from './routes/activity.routes.js';
 import favouriteRoutes from './routes/favourite.routes.js';
 import userRoutes from './routes/user.routes.js';
+import trekRoutes from './routes/trek.routes.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { rateLimit, sanitizeRequest, securityHeaders } from './middleware/security.js';
 
@@ -49,8 +50,8 @@ export function createApp() {
       name: 'TrailAtlas API',
       version: '1.0.0',
       documentation: '/api/health',
-      endpoints: ['/api/auth', '/api/trails', '/api/favourites', '/api/activities', '/api/users'],
-      features: ['reviews', 'reports', 'weather', 'gpx', 'uploads'],
+      endpoints: ['/api/auth', '/api/trails', '/api/favourites', '/api/activities', '/api/users', '/api/treks'],
+      features: ['reviews', 'reports', 'weather', 'gpx', 'uploads', 'trek-mode', 'local-guide', 'sos'],
     });
   });
 
@@ -60,6 +61,7 @@ export function createApp() {
   app.use('/api/activities', activityRoutes);
   app.use('/api/favourites', favouriteRoutes);
   app.use('/api/users', userRoutes);
+  app.use('/api/treks', trekRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

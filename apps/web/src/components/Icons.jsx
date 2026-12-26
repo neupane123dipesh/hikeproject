@@ -246,6 +246,62 @@ const PATHS = {
       <path d="M5 21h14" />
     </>
   ),
+  navigation: (
+    <>
+      <path d="m3 11 19-8-8 19-2.5-8.5L3 11Z" />
+    </>
+  ),
+  play: <path d="m7 4 13 8-13 8V4Z" />,
+  pause: (
+    <>
+      <path d="M8 5v14" />
+      <path d="M16 5v14" />
+    </>
+  ),
+  bed: (
+    <>
+      <path d="M3 19V7" />
+      <path d="M3 14h18v5" />
+      <path d="M21 14v-3a3 3 0 0 0-3-3h-7v6" />
+      <circle cx="7" cy="10.5" r="2" />
+    </>
+  ),
+  utensils: (
+    <>
+      <path d="M4 3v7a2 2 0 0 0 4 0V3" />
+      <path d="M6 3v18" />
+      <path d="M15 21V3c3 1.5 4.5 4.5 4.5 8H15" />
+    </>
+  ),
+  phone: (
+    <path d="M6.6 3h3l1.6 4-2 1.5a14 14 0 0 0 6.3 6.3l1.5-2 4 1.6v3a2 2 0 0 1-2.2 2A17 17 0 0 1 4.6 5.2 2 2 0 0 1 6.6 3Z" />
+  ),
+  siren: (
+    <>
+      <path d="M6 18v-5a6 6 0 0 1 12 0v5" />
+      <path d="M3 18h18" />
+      <path d="M5 21h14" />
+      <path d="M12 3v2" />
+      <path d="m5 6 1.5 1.5" />
+      <path d="m19 6-1.5 1.5" />
+    </>
+  ),
+  send: (
+    <>
+      <path d="m21 3-9.5 18-2.5-7.5L21 3Z" />
+      <path d="M9 13.5 21 3" />
+    </>
+  ),
+  locate: (
+    <>
+      <circle cx="12" cy="12" r="7" />
+      <circle cx="12" cy="12" r="2" />
+      <path d="M12 2v3" />
+      <path d="M12 19v3" />
+      <path d="M2 12h3" />
+      <path d="M19 12h3" />
+    </>
+  ),
   share: (
     <>
       <circle cx="18" cy="5" r="3" />

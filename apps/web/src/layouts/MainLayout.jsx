@@ -120,8 +120,8 @@ export default function MainLayout() {
           <div className="footer-brand">
             <Logo light />
             <p>
-              The modern trail guide for Nepal and beyond. Discover routes, plan smarter, and keep
-              every adventure in one place.
+              A field guide to Nepal’s trails and beyond. Route notes, current conditions, and a
+              passport for every hike.
             </p>
           </div>
           <div>
@@ -132,14 +132,14 @@ export default function MainLayout() {
             <Link to="/routes?sort=rating">Top rated</Link>
           </div>
           <div>
-            <h4>Contribute</h4>
+            <h4>Field notes</h4>
             <Link to="/create-trail">Publish a trail</Link>
             <Link to="/register">Create an account</Link>
             <Link to="/dashboard">Track your hikes</Link>
           </div>
           <div>
             <h4>TrailAtlas</h4>
-            <span className="footer-muted">Made for hikers, by hikers.</span>
+            <span className="footer-muted">Compiled in Kathmandu.</span>
             <span className="footer-muted">Kathmandu · Nepal</span>
           </div>
         </div>

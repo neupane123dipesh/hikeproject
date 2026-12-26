@@ -73,6 +73,7 @@ export const api = {
       method: 'DELETE',
     }),
   trailWeather: (idOrSlug) => request(`/api/trails/${encodeURIComponent(idOrSlug)}/weather`),
+  trailGuide: (idOrSlug) => request(`/api/trails/${encodeURIComponent(idOrSlug)}/guide`),
   trailGpxUrl: (idOrSlug) => `${baseUrl}/api/trails/${encodeURIComponent(idOrSlug)}/gpx`,
 
   trailReviews: (idOrSlug) => request(`/api/trails/${encodeURIComponent(idOrSlug)}/reviews`),
@@ -94,6 +95,15 @@ export const api = {
   favourites: () => request('/api/favourites'),
   favourite: (trailId) => request(`/api/favourites/${trailId}`, { method: 'PUT' }),
   unfavourite: (trailId) => request(`/api/favourites/${trailId}`, { method: 'DELETE' }),
+
+  activeTrek: (trail) => request(`/api/treks/active${queryString({ trail })}`),
+  startTrek: (body) => request('/api/treks', { method: 'POST', body: JSON.stringify(body) }),
+  updateTrek: (id, body) =>
+    request(`/api/treks/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  completeTrek: (id, body) =>
+    request(`/api/treks/${id}/complete`, { method: 'POST', body: JSON.stringify(body) }),
+  sendTrekSos: (id, body) =>
+    request(`/api/treks/${id}/sos`, { method: 'POST', body: JSON.stringify(body) }),
 
   activities: () => request('/api/activities'),
   createActivity: (body) =>

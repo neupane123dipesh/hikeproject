@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Map, { Layer, Marker, NavigationControl, Popup, Source } from 'react-map-gl/maplibre';
 import * as maplibregl from 'maplibre-gl';
-import { WAYPOINT_TYPE_LABELS } from '@trail-atlas/shared';
+import { WAYPOINT_TYPE_LABELS, haversineKm } from '@trail-atlas/shared';
 import Icon from './Icons';
 import { useTheme } from '../hooks/useTheme';
 
@@ -78,10 +78,19 @@ function getTrailPoints(trail) {
   return [];
 }
 
-export default function TrailMap({ trails = [], trail = null, height = 440, interactive = true }) {
+export default function TrailMap({
+  trails = [],
+  trail = null,
+  height = 440,
+  interactive = true,
+  livePosition = null,
+  track = [],
+}) {
   const { theme } = useTheme();
   const [styleKey, setStyleKey] = useState(null);
   const [activeWaypoint, setActiveWaypoint] = useState(null);
+  const mapRef = useRef(null);
+  const lastFollowRef = useRef(null);
 
   const points = useMemo(() => {
     if (trail) return getTrailPoints(trail);
@@ -90,21 +99,39 @@ export default function TrailMap({ trails = [], trail = null, height = 440, inte
       .filter(Boolean);
   }, [trail, trails]);
 
-  if (!points.length) {
-    return (
-      <div className="map-shell map-empty" style={{ height }}>
-        <Icon name="map" size={34} />
-        <strong>Map preview coming soon</strong>
-        <span>Add a start coordinate to see this route on the map.</span>
-      </div>
-    );
-  }
-
   const activeStyleKey = styleKey || (theme === 'dark' ? 'dark' : 'streets');
   const activeStyle = MAP_STYLES[activeStyleKey] || MAP_STYLES.streets;
 
-  const longitude = points[0].longitude;
-  const latitude = points[0].latitude;
+  const hasLive = livePosition && Number.isFinite(Number(livePosition.latitude)) && Number.isFinite(Number(livePosition.longitude));
+  const longitude = hasLive ? Number(livePosition.longitude) : points[0]?.longitude ?? 85.324;
+  const latitude = hasLive ? Number(livePosition.latitude) : points[0]?.latitude ?? 27.7172;
+
+  useEffect(() => {
+    if (!hasLive) return;
+    const last = lastFollowRef.current;
+    const moved = last ? haversineKm(last.latitude, last.longitude, latitude, longitude) ?? 0 : Infinity;
+    if (moved < 0.08) return;
+    lastFollowRef.current = { latitude, longitude };
+    const map = mapRef.current?.getMap?.();
+    if (map?.easeTo) {
+      map.easeTo({
+        center: [longitude, latitude],
+        zoom: Math.max(map.getZoom?.() ?? 13.2, 13.2),
+        duration: 900,
+        essential: true,
+      });
+    }
+  }, [hasLive, latitude, longitude]);
+  const trackLine = track.length > 1
+    ? {
+        type: 'Feature',
+        properties: {},
+        geometry: {
+          type: 'LineString',
+          coordinates: track.map((point) => [point.longitude, point.latitude]),
+        },
+      }
+    : null;
   const line = trail?.coordinates?.length
     ? {
         type: 'Feature',
@@ -123,12 +150,13 @@ export default function TrailMap({ trails = [], trail = null, height = 440, inte
   return (
     <div className="map-shell" style={{ height }}>
       <Map
-        key={`${longitude}-${latitude}-${trail?._id || 'list'}`}
+        ref={mapRef}
+        key={`${points[0]?.longitude ?? 'empty'}-${points[0]?.latitude ?? 'empty'}-${trail?._id || 'list'}-${hasLive ? 'live' : 'trail'}`}
         mapLib={maplibregl}
         initialViewState={{
           longitude,
           latitude,
-          zoom: trail ? 11.5 : 6.6,
+          zoom: hasLive ? 13.5 : trail ? 11.5 : 6.6,
         }}
         interactive={interactive}
         style={{ width: '100%', height: '100%' }}
@@ -136,6 +164,23 @@ export default function TrailMap({ trails = [], trail = null, height = 440, inte
         onClick={() => setActiveWaypoint(null)}
       >
         <NavigationControl position="top-right" showCompass={false} />
+
+        {trackLine ? (
+          <Source id="live-track" type="geojson" data={trackLine}>
+            <Layer
+              id="live-track-outline"
+              type="line"
+              paint={{ 'line-color': '#ffffff', 'line-width': 7, 'line-opacity': 0.8 }}
+              layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+            />
+            <Layer
+              id="live-track-layer"
+              type="line"
+              paint={{ 'line-color': '#e9b44c', 'line-width': 4 }}
+              layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+            />
+          </Source>
+        ) : null}
 
 
         {line && (
@@ -168,7 +213,16 @@ export default function TrailMap({ trails = [], trail = null, height = 440, inte
             );
           })}
 
-        {trail && (
+        {hasLive ? (
+          <Marker longitude={Number(livePosition.longitude)} latitude={Number(livePosition.latitude)} anchor="center">
+            <span className="map-live-marker" title="Your live location">
+              <span className="map-live-pulse" />
+              <Icon name="navigation" size={17} />
+            </span>
+          </Marker>
+        ) : null}
+
+        {trail && start && (
           <>
             <Marker longitude={start.longitude} latitude={start.latitude} anchor="bottom">
               <span className="map-marker map-marker-start" title="Trail start">

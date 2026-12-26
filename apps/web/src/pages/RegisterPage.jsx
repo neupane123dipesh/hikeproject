@@ -41,7 +41,7 @@ export default function RegisterPage() {
   return (
     <AuthShell
       title="Create your account"
-      subtitle="Save trails, track your hikes, and share local knowledge — free forever."
+      subtitle="Save routes, track your hikes, and share field notes. Free to join."
       footer={
         <p>
           Already have an account? <Link to="/login">Sign in</Link>

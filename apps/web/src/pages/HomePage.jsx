@@ -4,7 +4,7 @@ import Icon from '../components/Icons';
 import TrailCard from '../components/TrailCard';
 import Stars from '../components/Stars';
 import { CardSkeleton } from '../components/EmptyState';
-import { api } from '../services/api';
+import { api, assetUrl } from '../services/api';
 import { usePageTitle } from '../hooks/usePageTitle';
 
 const HERO_IMAGE =
@@ -12,67 +12,56 @@ const HERO_IMAGE =
 
 const FEATURES = [
   {
-    icon: 'compass',
     title: 'Curated local routes',
-    text: 'Detailed guides for Nepal’s best treks and day hikes, written by people who have walked them.',
+    text: 'Route notes for Nepal’s best treks and day hikes, checked against the ground.',
   },
   {
-    icon: 'layers',
     title: 'Plan with confidence',
-    text: 'Compare distance, elevation, duration, permits, weather, and recent trail conditions at a glance.',
+    text: 'Distance, elevation, time, permits, weather, and recent conditions in one place.',
   },
   {
-    icon: 'route',
     title: 'Keep every adventure',
-    text: 'Save favourite trails, download GPX files, log your hikes, earn XP, and unlock badges as your totals climb.',
+    text: 'Save routes, download GPX files, log hikes, and build a record of where you have been.',
   },
 ];
 
 const QUEST_STEPS = [
   {
-    icon: 'compass',
-    title: 'Pick a trail',
-    text: 'Real local routes with maps, elevation profiles, weather, and live trail conditions.',
+    title: 'Choose a route',
+    text: 'Compare distance, ascent, season, and current conditions before you leave.',
   },
   {
-    icon: 'flag',
     title: 'Log the hike',
-    text: 'Save the distance and elevation in seconds — every outing counts toward your rank.',
+    text: 'Record distance, elevation, and notes. Every outing builds your passport.',
   },
   {
-    icon: 'sparkles',
     title: 'Collect XP & badges',
-    text: 'Level up from Trail Curious to Himalayan Legend. Bragging rights included.',
+    text: 'Move from Trail Curious to Himalayan Legend as your logged miles grow.',
   },
 ];
 
 const COLLECTIONS = [
   {
-    icon: 'mountain',
     title: 'Kathmandu Valley classics',
     text: 'Real day hikes within reach of the city.',
     params: 'region=Kathmandu%20Valley',
   },
   {
-    icon: 'compass',
     title: 'Easy day hikes',
     text: 'Short, rewarding routes for a free morning.',
     params: 'features=kid-friendly',
   },
   {
-    icon: 'elevation',
     title: 'Viewpoint trails',
     text: 'Routes with big panoramas and ridge views.',
     params: 'features=viewpoints',
   },
   {
-    icon: 'heart',
     title: 'Dog-friendly walks',
     text: 'Routes where your four-legged friend is welcome.',
     params: 'features=dog-friendly',
   },
   {
-    icon: 'flag',
     title: 'Camping overnights',
     text: 'Sleep under the stars at designated camps.',
     params: 'features=camping',
@@ -82,13 +71,14 @@ const COLLECTIONS = [
 export default function HomePage() {
   const navigate = useNavigate();
   usePageTitle(
-    'TrailAtlas — Find your next trail',
-    'Discover hiking trails in Nepal and beyond with elevation profiles, weather, trail conditions, waypoints, and GPX downloads.',
+    'TrailAtlas — Field guide to Nepal’s trails',
+    'Field-tested hiking routes in Nepal and beyond with maps, elevation profiles, weather, trail conditions, local guide picks, and GPX downloads.',
   );
   const [search, setSearch] = useState('');
   const [featured, setFeatured] = useState([]);
   const [meta, setMeta] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [heroImageFailed, setHeroImageFailed] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -114,22 +104,25 @@ export default function HomePage() {
 
   const stats = meta?.statistics;
   const topTrail = featured[0];
+  const heroImage = topTrail
+    ? assetUrl(topTrail.coverImage || topTrail.coverImageUrl || topTrail.photos?.[0]) || HERO_IMAGE
+    : HERO_IMAGE;
 
   return (
     <>
       <section className="hero">
         <div className="container hero-grid hero-panel">
           <div className="hero-copy-block">
-            <span className="hero-pill">
+            <p className="hero-pill">
               <span className="hero-pill-dot" aria-hidden="true" />
-              {stats?.trailCount || 20} curated trails · Nepal &amp; beyond
-            </span>
+              Field guide · {stats?.trailCount || 20} routes · Nepal &amp; beyond
+            </p>
             <h1>
               Find your next <em>trail.</em>
             </h1>
             <p className="hero-copy">
-              Good views, great stories, zero doom-scrolling. Discover real hikes around Kathmandu
-              and the Himalaya, earn XP as you go, and turn every weekend into a mini adventure.
+              Field-tested routes around Kathmandu and across the Himalaya, with maps, elevation
+              profiles, current conditions, and local knowledge for the walk ahead.
             </p>
 
             <form className="hero-search" onSubmit={submitSearch} role="search">
@@ -138,11 +131,11 @@ export default function HomePage() {
                 type="search"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search trails, regions, vibes…"
+                placeholder="Search by trail, region or feature"
                 aria-label="Search trails"
               />
               <button className="btn btn-accent" type="submit">
-                Explore
+                Find trails
               </button>
             </form>
 
@@ -155,40 +148,51 @@ export default function HomePage() {
             </div>
 
             <div className="hero-trust">
-              <div className="avatar-stack" aria-hidden="true">
-                <span>M</span>
-                <span>T</span>
-                <span>A</span>
-              </div>
+              <span className="hero-trust-mark" aria-hidden="true">01</span>
               <p>
-                <strong>{stats?.trailCount || '20'}+ curated routes</strong> across Nepal, from
-                Kathmandu Valley day hikes to Himalayan classics.
+                <strong>{stats?.trailCount || '20'} mapped routes</strong> across Nepal, from
+                Kathmandu Valley day walks to high Himalayan passes.
               </p>
             </div>
           </div>
 
           <div className="hero-visual">
-            <div className="hero-image">
-              <img src={HERO_IMAGE} alt="Himalayan mountain trail" />
-              <div className="hero-image-shade" />
-            </div>
+            <figure className="hero-image">
+              {heroImage && !heroImageFailed ? (
+                <img
+                  src={heroImage}
+                  alt={topTrail ? `${topTrail.name} route landscape` : 'Himalayan mountain trail'}
+                  onError={() => setHeroImageFailed(true)}
+                />
+              ) : (
+                <span className="hero-image-fallback">
+                  <Icon name="mountain" size={48} />
+                  <span>Route photography</span>
+                </span>
+              )}
+              <figcaption className="hero-plate">
+                Route file / {topTrail?.region || 'Nepal'}
+              </figcaption>
+            </figure>
             {topTrail ? (
               <Link className="hero-float-card" to={`/routes/${topTrail.slug || topTrail._id}`}>
                 <div className="hero-float-top">
-                  <span className="pill pill-light">
-                    <Icon name="star" size={13} filled /> Top rated
-                  </span>
+                  <span className="hero-float-label">Top-rated route</span>
                   <Stars value={topTrail.ratingAverage} size={13} showValue={false} />
                 </div>
                 <strong>{topTrail.name}</strong>
                 <span className="hero-float-meta">
-                  {topTrail.region || topTrail.country} · {topTrail.distanceKm} km
+                  {topTrail.region || topTrail.country} · {topTrail.distanceKm} km ·{' '}
+                  {topTrail.elevationGainM || 0} m ascent
+                </span>
+                <span className="hero-float-link">
+                  Open route file <Icon name="arrow-right" size={15} />
                 </span>
               </Link>
             ) : (
               <div className="hero-float-card">
                 <div className="hero-float-top">
-                  <span className="pill pill-light">Featured route</span>
+                  <span className="hero-float-label">Featured route</span>
                 </div>
                 <strong>Everest Base Camp Trek</strong>
                 <span className="hero-float-meta">Khumbu · 130 km</span>
@@ -200,7 +204,7 @@ export default function HomePage() {
         <div className="container hero-stats">
           <div>
             <strong>{stats?.trailCount ?? 20}</strong>
-            <span>Curated trails</span>
+            <span>Field-tested routes</span>
           </div>
           <div>
             <strong>{stats?.totalDistanceKm ? `${stats.totalDistanceKm.toLocaleString()} km` : '980 km'}</strong>
@@ -221,18 +225,26 @@ export default function HomePage() {
         <div className="container">
           <div className="section-heading">
             <div>
+              <span className="section-kicker">01 / Selected routes</span>
               <h2>Trails worth the climb</h2>
-              <p>Hand-picked routes with the details that actually matter on the ground.</p>
+              <p>Hand-picked routes with the details that matter on the ground.</p>
             </div>
             <Link className="btn btn-outline" to="/routes">
               View all routes <Icon name="arrow-right" size={17} />
             </Link>
           </div>
 
-          <div className="trail-grid">
+          <div className="trail-grid trail-grid-featured">
             {loading
               ? Array.from({ length: 3 }).map((_, index) => <CardSkeleton key={index} />)
-              : featured.slice(0, 3).map((trail) => <TrailCard key={trail._id} trail={trail} showFavourite />)}
+              : featured.slice(0, 3).map((trail, index) => (
+                  <TrailCard
+                    key={trail._id}
+                    trail={trail}
+                    variant={index === 0 ? 'lead' : 'compact'}
+                    showFavourite
+                  />
+                ))}
           </div>
         </div>
       </section>
@@ -241,28 +253,27 @@ export default function HomePage() {
         <div className="container">
           <div className="section-heading">
             <div>
+              <span className="section-kicker">02 / Route finder</span>
               <h2>Find the right kind of day out</h2>
-              <p>Jump straight to routes that fit who you are hiking with and how you like to camp.</p>
+              <p>Shortlist routes by who you are hiking with, the views you want, and how you like to camp.</p>
             </div>
             <Link className="btn btn-outline" to="/routes">
               All filters <Icon name="arrow-right" size={17} />
             </Link>
           </div>
           <div className="collection-grid">
-            {COLLECTIONS.map((collection) => (
+            {COLLECTIONS.map((collection, index) => (
               <Link
                 key={collection.title}
                 className="collection-card"
                 to={`/routes?${collection.params}`}
               >
-                <span className="feature-icon">
-                  <Icon name={collection.icon} size={22} />
+                <span className="collection-index">{String(index + 1).padStart(2, '0')}</span>
+                <h3>{collection.title}</h3>
+                <p>{collection.text}</p>
+                <span className="collection-link">
+                  View routes <Icon name="arrow-right" size={15} />
                 </span>
-                <div>
-                  <h3>{collection.title}</h3>
-                  <p>{collection.text}</p>
-                </div>
-                <Icon name="arrow-right" size={18} />
               </Link>
             ))}
           </div>
@@ -273,16 +284,14 @@ export default function HomePage() {
         <div className="container">
           <div className="quest-strip">
             <div className="quest-strip-head">
-              <h2>Every hike earns its keep.</h2>
-              <p>Pick a trail, log the adventure, and watch your adventure passport level up.</p>
+              <span className="section-kicker section-kicker-light">How it works</span>
+              <h2>Every route adds up.</h2>
+              <p>Choose a trail, record the hike, and keep a running field record of the miles you have walked.</p>
             </div>
             <div className="quest-steps">
               {QUEST_STEPS.map((step, index) => (
                 <div className="quest-step" key={step.title}>
-                  <span className="quest-step-number">{index + 1}</span>
-                  <span className="quest-step-icon">
-                    <Icon name={step.icon} size={22} />
-                  </span>
+                  <span className="quest-step-number">{String(index + 1).padStart(2, '0')}</span>
                   <div>
                     <h3>{step.title}</h3>
                     <p>{step.text}</p>
@@ -299,8 +308,9 @@ export default function HomePage() {
           <div className="container">
             <div className="region-panel">
               <div>
+                <span className="section-kicker">03 / Regions</span>
                 <h2>Explore by region</h2>
-                <p>From valley day hikes to high Himalayan classics.</p>
+                <p>Valley day walks, mid-hill ridges, and high Himalayan crossings.</p>
               </div>
               <div className="region-chips">
                 {meta.regions.map((region) => (
@@ -318,21 +328,20 @@ export default function HomePage() {
       <section className="section">
         <div className="container feature-split">
           <div className="feature-intro">
+            <span className="section-kicker">04 / Field kit</span>
             <h2>Everything you need before the trailhead.</h2>
             <p>
-              Real route notes, live mountain weather, condition reports, offline-ready maps, and a
-              passport that remembers every adventure.
+              Route notes, mountain weather, condition reports, offline-ready maps, and a passport
+              that keeps every hike on record.
             </p>
             <Link className="btn btn-primary" to="/routes">
               Start exploring <Icon name="arrow-right" size={17} />
             </Link>
           </div>
           <div className="feature-list">
-            {FEATURES.map((feature) => (
+            {FEATURES.map((feature, index) => (
               <article className="feature-row" key={feature.title}>
-                <span className="feature-icon">
-                  <Icon name={feature.icon} size={23} />
-                </span>
+                <span className="feature-number">{String(index + 1).padStart(2, '0')}</span>
                 <div>
                   <h3>{feature.title}</h3>
                   <p>{feature.text}</p>
@@ -347,10 +356,11 @@ export default function HomePage() {
         <div className="container">
           <div className="cta-band">
             <div>
-              <h2>Know a trail worth sharing?</h2>
+              <span className="section-kicker section-kicker-light">Contribute</span>
+              <h2>Know a route worth sharing?</h2>
               <p>
-                Publish your own route notes — from a quiet weekend ridge to a multi-day Himalayan
-                expedition — and help the next hiker plan better.
+                Publish route notes and photos for a quiet ridge walk or a multi-day Himalayan
+                crossing. Give the next hiker the details you wished you had.
               </p>
             </div>
             <div className="cta-actions">

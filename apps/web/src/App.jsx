@@ -11,6 +11,7 @@ import { ThemeProvider } from './hooks/ThemeProvider';
 const HomePage = lazy(() => import('./pages/HomePage'));
 const RoutesPage = lazy(() => import('./pages/RoutesPage'));
 const RouteDetailsPage = lazy(() => import('./pages/RouteDetailsPage'));
+const TrekModePage = lazy(() => import('./pages/TrekModePage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const RegisterPage = lazy(() => import('./pages/RegisterPage'));
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
@@ -32,6 +33,14 @@ export default function App() {
                 <Route index element={<HomePage />} />
                 <Route path="routes" element={<RoutesPage />} />
                 <Route path="routes/:routeId" element={<RouteDetailsPage />} />
+                <Route
+                  path="routes/:routeId/trek"
+                  element={
+                    <ProtectedRoute>
+                      <TrekModePage />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="routes/:routeId/edit"
                   element={

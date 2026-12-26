@@ -186,8 +186,9 @@ export default function DashboardPage() {
     <div className="container dashboard-page">
       <div className="dashboard-head">
         <div>
+          <span className="section-kicker">Field passport</span>
           <h1>Welcome back, {firstName}.</h1>
-          <p>Your next good story is one trail away. Log hikes, earn XP, collect badges, and drag your friends along.</p>
+          <p>Routes hiked, distance covered, and the next line on your map. Everything you log stays in your passport.</p>
         </div>
         <div className="dashboard-head-actions">
           <button type="button" className="btn btn-primary" onClick={() => setShowForm((open) => !open)}>
@@ -339,7 +340,7 @@ export default function DashboardPage() {
         <div className="panel-heading">
           <h2>Badges &amp; milestones</h2>
           <span className="muted-small">
-            {unlockedCount} of {achievements.length} unlocked — keep collecting!
+            {unlockedCount} of {achievements.length} badges earned
           </span>
         </div>
         <div className="achievement-grid">
@@ -359,7 +360,7 @@ export default function DashboardPage() {
                 </div>
                 <small>
                   {achievement.unlocked
-                    ? 'Unlocked — nice work!'
+                    ? 'Earned'
                     : `${achievement.progress} / ${achievement.goal}${achievement.unit ? ` ${achievement.unit}` : ''}`}
                 </small>
               </div>
@@ -407,8 +408,8 @@ export default function DashboardPage() {
           ) : (
             <EmptyState
               icon="route"
-              title="Your first quest awaits"
-              text="Log a hike to earn XP, unlock your First Step badge, and start building your trail legend."
+              title="No hikes logged yet"
+              text="Log your first outing to record distance, elevation, and XP in your passport."
             >
               <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowForm(true)}>
                 <Icon name="plus" size={16} /> Log a hike

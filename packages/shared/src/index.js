@@ -309,3 +309,219 @@ export function computeAchievements({
     percent: Math.min(100, Math.round((item.progress / item.goal) * 100)),
   }));
 }
+
+
+export const EMERGENCY_CONTACTS = [
+  {
+    id: 'police',
+    label: 'Nepal Police',
+    number: '100',
+    tel: '100',
+    description: 'National police emergency line',
+  },
+  {
+    id: 'ambulance',
+    label: 'Ambulance',
+    number: '102',
+    tel: '102',
+    description: 'Medical emergency and ambulance dispatch',
+  },
+  {
+    id: 'fire',
+    label: 'Fire & rescue',
+    number: '101',
+    tel: '101',
+    description: 'Fire and rescue services',
+  },
+  {
+    id: 'tourist-police',
+    label: 'Tourist Police hotline',
+    number: '1144',
+    tel: '1144',
+    description: 'Toll-free tourist police assistance',
+  },
+  {
+    id: 'tourist-police-kathmandu',
+    label: 'Tourist Police Kathmandu',
+    number: '+977-1-5347041',
+    tel: '+97715347041',
+    description: 'Bhrikutimandap headquarters',
+  },
+  {
+    id: 'hra',
+    label: 'Himalayan Rescue Association',
+    number: '+977-1-4440292',
+    tel: '+97714440292',
+    description: 'Mountain medicine and rescue advice (Kathmandu)',
+  },
+];
+
+export const GUIDE_PLACE_TYPES = [
+  { value: 'stay', label: 'Stays', singular: 'Stay', icon: 'bed' },
+  { value: 'food', label: 'Eat & drink', singular: 'Local bite', icon: 'utensils' },
+  { value: 'activity', label: 'Things to do', singular: 'Activity', icon: 'compass' },
+];
+
+export const GUIDE_PLACE_TYPE_LABELS = Object.fromEntries(
+  GUIDE_PLACE_TYPES.map((item) => [item.value, item.label]),
+);
+
+export function routeMetrics(coordinates = []) {
+  const points = coordinates
+    .map((point) => ({
+      latitude: Number(point.latitude),
+      longitude: Number(point.longitude),
+      elevation: Number.isFinite(Number(point.elevation)) && point.elevation !== null && point.elevation !== ''
+        ? Number(point.elevation)
+        : null,
+    }))
+    .filter((point) => Number.isFinite(point.latitude) && Number.isFinite(point.longitude));
+
+  const cumulative = [0];
+  for (let index = 1; index < points.length; index += 1) {
+    const previous = points[index - 1];
+    const current = points[index];
+    const segment = haversineKm(
+      previous.latitude,
+      previous.longitude,
+      current.latitude,
+      current.longitude,
+    );
+    cumulative.push(cumulative[index - 1] + (segment ?? 0));
+  }
+
+  return { points, cumulative, totalKm: cumulative[cumulative.length - 1] || 0 };
+}
+
+export function projectOntoRoute(coordinates = [], latitude, longitude) {
+  const lat = Number(latitude);
+  const lng = Number(longitude);
+  const { points, cumulative, totalKm } = routeMetrics(coordinates);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || !points.length) return null;
+
+  if (points.length === 1) {
+    const distance = haversineKm(lat, lng, points[0].latitude, points[0].longitude) ?? 0;
+    return {
+      nearestPoint: { latitude: points[0].latitude, longitude: points[0].longitude },
+      nearestIndex: 0,
+      segmentIndex: 0,
+      alongKm: 0,
+      totalKm: 0,
+      remainingKm: 0,
+      progressPercent: 0,
+      distanceFromRouteKm: distance,
+    };
+  }
+
+  const latRadians = (lat * Math.PI) / 180;
+  const kmPerLon = 111.32 * Math.cos(latRadians);
+  const kmPerLat = 110.574;
+  let best = null;
+
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const start = points[index];
+    const end = points[index + 1];
+    const ax = (start.longitude - lng) * kmPerLon;
+    const ay = (start.latitude - lat) * kmPerLat;
+    const bx = (end.longitude - lng) * kmPerLon;
+    const by = (end.latitude - lat) * kmPerLat;
+    const dx = bx - ax;
+    const dy = by - ay;
+    const lengthSquared = dx * dx + dy * dy;
+    const t = lengthSquared > 0
+      ? Math.min(1, Math.max(0, -(ax * dx + ay * dy) / lengthSquared))
+      : 0;
+    const nearestX = ax + dx * t;
+    const nearestY = ay + dy * t;
+    const distance = Math.hypot(nearestX, nearestY);
+
+    if (!best || distance < best.distance) {
+      best = {
+        distance,
+        index,
+        t,
+        point: {
+          latitude: start.latitude + (end.latitude - start.latitude) * t,
+          longitude: start.longitude + (end.longitude - start.longitude) * t,
+        },
+      };
+    }
+  }
+
+  const segmentKm = cumulative[best.index + 1] - cumulative[best.index];
+  const alongKm = cumulative[best.index] + segmentKm * best.t;
+  const progressPercent = totalKm > 0 ? Math.min(100, Math.max(0, (alongKm / totalKm) * 100)) : 0;
+
+  return {
+    nearestPoint: best.point,
+    nearestIndex: best.t >= 0.5 ? best.index + 1 : best.index,
+    segmentIndex: best.index,
+    alongKm,
+    totalKm,
+    remainingKm: Math.max(0, totalKm - alongKm),
+    progressPercent,
+    distanceFromRouteKm: best.distance,
+  };
+}
+
+export function formatElapsed(seconds) {
+  const total = Math.max(0, Math.floor(Number(seconds) || 0));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const rest = total % 60;
+  const pad = (value) => String(value).padStart(2, '0');
+  return hours > 0 ? `${hours}:${pad(minutes)}:${pad(rest)}` : `${pad(minutes)}:${pad(rest)}`;
+}
+
+export function buildTrailChecklist(trail = {}) {
+  const items = [];
+  const seen = new Set();
+
+  function add(item) {
+    const label = String(item.label || '').trim();
+    const key = label.toLowerCase();
+    if (!label || seen.has(key)) return;
+    seen.add(key);
+    items.push({
+      id: `${item.kind || 'item'}-${items.length}`,
+      kind: item.kind || 'custom',
+      label,
+      done: false,
+      doneAt: null,
+      ...(item.waypointIndex !== undefined ? { waypointIndex: item.waypointIndex } : {}),
+    });
+  }
+
+  const waypointNames = new Set();
+  (trail.waypoints || []).slice(0, 8).forEach((waypoint, index) => {
+    if (waypoint?.name) {
+      waypointNames.add(String(waypoint.name).trim().toLowerCase());
+      add({ kind: 'waypoint', waypointIndex: index, label: `Reach ${waypoint.name}` });
+    }
+  });
+  (trail.highlights || []).slice(0, 4).forEach((highlight) => {
+    if (waypointNames.has(String(highlight).trim().toLowerCase())) return;
+    add({ kind: 'highlight', label: `See ${highlight}` });
+  });
+  add({ kind: 'prep', label: 'Pack water, snacks & warm layers' });
+  add({ kind: 'prep', label: 'Share your live trek with a friend' });
+  return items;
+}
+
+export function guidePlaceChecklistLabel(place = {}) {
+  const name = String(place.name || '').trim();
+  if (!name) return '';
+  if (place.type === 'stay') return `Stay at ${name}`;
+  if (place.type === 'food') return `Eat at ${name}`;
+  return `Visit ${name}`;
+}
+
+export function checklistProgress(items = []) {
+  const total = Array.isArray(items) ? items.length : 0;
+  const done = Array.isArray(items) ? items.filter((item) => item.done).length : 0;
+  return {
+    total,
+    done,
+    percent: total > 0 ? Math.round((done / total) * 100) : 0,
+  };
+}

@@ -15,7 +15,17 @@ import {
   parseForecast,
 } from '../src/services/weather.service.js';
 import { normaliseElevationProfile, normaliseWaypoints } from '../src/services/trail.service.js';
-import { haversineKm, relativeTime } from '@trail-atlas/shared';
+import {
+  EMERGENCY_CONTACTS,
+  buildTrailChecklist,
+  checklistProgress,
+  formatElapsed,
+  guidePlaceChecklistLabel,
+  haversineKm,
+  projectOntoRoute,
+  relativeTime,
+} from '@trail-atlas/shared';
+import { startTrekSchema, updateTrekSchema } from '../src/validators/trek.validators.js';
 
 test('buildTrailFilter translates query filters', () => {
   const filter = buildTrailFilter({
@@ -275,4 +285,56 @@ test('shared geo and time helpers work', () => {
   assert.equal(haversineKm('x', 1, 2, 3), null);
   assert.equal(relativeTime(new Date()), 'just now');
   assert.equal(relativeTime(new Date(Date.now() - 3 * 60 * 60 * 1000)), '3h ago');
+});
+
+
+test('trek helpers project progress and build checklists', () => {
+  const route = [
+    { latitude: 27.7, longitude: 85.3 },
+    { latitude: 27.8, longitude: 85.4 },
+  ];
+  const middle = projectOntoRoute(route, 27.75, 85.35);
+  assert.ok(middle);
+  assert.ok(middle.progressPercent > 48 && middle.progressPercent < 52);
+  assert.ok(middle.distanceFromRouteKm < 0.01);
+  assert.ok(middle.remainingKm > 6 && middle.remainingKm < 8);
+
+  const offRoute = projectOntoRoute(route, 28.2, 85.35);
+  assert.ok(offRoute.distanceFromRouteKm > 40);
+  assert.equal(projectOntoRoute(route, 'x', 85.3), null);
+  assert.equal(formatElapsed(3725), '1:02:05');
+  assert.equal(formatElapsed(65), '01:05');
+
+  const checklist = buildTrailChecklist({
+    waypoints: [{ name: 'Poon Hill', latitude: 28.4, longitude: 83.69 }],
+    highlights: ['Poon Hill', 'Rhododendron forest'],
+  });
+  assert.ok(checklist.some((item) => item.label === 'Reach Poon Hill' && item.kind === 'waypoint'));
+  assert.ok(checklist.some((item) => item.label === 'See Rhododendron forest'));
+  assert.equal(checklist.filter((item) => item.label === 'See Poon Hill').length, 0);
+  const progress = checklistProgress([
+    { done: true },
+    { done: false },
+    { done: true },
+  ]);
+  assert.deepEqual(progress, { total: 3, done: 2, percent: 67 });
+  assert.equal(guidePlaceChecklistLabel({ name: 'Lodge', type: 'stay' }), 'Stay at Lodge');
+  assert.equal(guidePlaceChecklistLabel({ name: 'Cafe', type: 'food' }), 'Eat at Cafe');
+  assert.equal(guidePlaceChecklistLabel({ name: 'Sunrise walk', type: 'activity' }), 'Visit Sunrise walk');
+  assert.ok(EMERGENCY_CONTACTS.some((contact) => contact.number === '1144'));
+});
+
+test('trek validators accept tracking payloads and reject bad positions', () => {
+  assert.doesNotThrow(() => startTrekSchema.parse({ trailId: 'abc', checklist: [{ label: 'Pack water' }] }));
+  assert.doesNotThrow(() =>
+    updateTrekSchema.parse({
+      status: 'paused',
+      checklist: [{ id: 'a', label: 'Reach top', done: true, doneAt: new Date().toISOString() }],
+      trackPoints: [{ latitude: 27.7, longitude: 85.3, elevation: 1400, timestamp: new Date().toISOString() }],
+      distanceKm: 1.2,
+      progressPercent: 40,
+    }),
+  );
+  assert.throws(() => updateTrekSchema.parse({ lastPosition: { latitude: 100, longitude: 85.3 } }));
+  assert.throws(() => updateTrekSchema.parse({ status: 'finished' }));
 });

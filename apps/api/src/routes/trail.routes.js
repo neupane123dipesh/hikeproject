@@ -14,6 +14,7 @@ import {
 import { list as listReviews, remove as removeReview, upsert as upsertReview } from '../controllers/review.controller.js';
 import { create as createReport, list as listReports, remove as removeReport } from '../controllers/report.controller.js';
 import { weather } from '../controllers/weather.controller.js';
+import { trailGuide } from '../controllers/guide.controller.js';
 import { optionalAuth, requireAuth } from '../middleware/auth.js';
 import { uploadImage } from '../middleware/upload.js';
 import { validate } from '../middleware/validate.js';
@@ -72,6 +73,7 @@ router.delete(
   asyncHandler(removeReport),
 );
 router.get('/:idOrSlug/weather', optionalAuth, validate({ params: idOrSlugParamSchema }), asyncHandler(weather));
+router.get('/:idOrSlug/guide', optionalAuth, validate({ params: idOrSlugParamSchema }), asyncHandler(trailGuide));
 router.get('/:idOrSlug/gpx', optionalAuth, validate({ params: idOrSlugParamSchema }), asyncHandler(gpx));
 
 router.get('/:idOrSlug', optionalAuth, validate({ params: idOrSlugParamSchema }), asyncHandler(getOne));

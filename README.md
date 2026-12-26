@@ -7,11 +7,13 @@ TrailAtlas is a modern hiking trail discovery and tracking platform for Nepal an
 - **Discover trails** — search, filter by difficulty, region, route type, duration, and accessibility/amenity features, find trails near your current location with distance-away labels, switch between grid and map views, and sort by rating, distance, elevation, or popularity.
 - **Plan with confidence** — elevation profiles, named waypoints on interactive maps with street/terrain/satellite/dark layers, 5-day trailhead weather from Open-Meteo, and community trail-condition reports.
 - **Explore route details** — maps with route lines and named waypoints, distance, elevation, max altitude, duration, best season, permits, getting-there notes, safety guidance, highlights and features, tags, photo galleries, GPX downloads, sharing, and community reviews.
+- **Trek Mode** — start a trail and track live GPS position, route progress, recorded track, moving time, distance and elevation gain; pause/resume, auto-tick waypoint stops, and save the finished trek as an activity with XP.
+- **Local guide & safety** — browse best-reviewed stays, food stops, activities and region tips by trail; build a custom bucket list with one-tap guide picks; open SOS tools with GPS logging, shareable message, your emergency contact, and Nepal emergency numbers.
 - **Share local knowledge** — publish new trails with a live preview, features, and waypoint parsing, edit or delete your own routes, upload photos, and keep private drafts.
 - **Save and plan** — save favourite trails, write reviews with 1–5 star ratings, and see rating distributions update live.
 - **Track adventures** — log hikes with distance, elevation, duration, notes, and linked trails; dashboard statistics aggregate your totals automatically.
 - **Comfortable everywhere** — light/dark themes, per-page titles, installable PWA manifest, and an offline app-shell/public-trail cache.
-- **Manage your profile** — update your name, location, bio, and avatar, and change your password.
+- **Manage your profile** — update your name, location, bio, avatar, and emergency contact, and change your password.
 - **Hike from your phone** — the Expo app mirrors discovery, route details, saving, sign-in, and your dashboard with the same API.
 
 ## Tech stack
@@ -50,7 +52,7 @@ npm install
 cp .env.example .env
 ```
 
-Set a real `JWT_SECRET` in `.env`, then seed the database with 12 Nepal trails, features, waypoints, elevation profiles, condition reports, reviews, and demo users:
+Set a real `JWT_SECRET` in `.env`, then seed the database with 20 Nepal trails, features, waypoints, elevation profiles, condition reports, reviews, 31 local guide places, and demo users:
 
 ```bash
 npm run seed
@@ -128,6 +130,7 @@ All responses use `{ success, ... }`. Errors include `{ success: false, message,
 | `GET` | `/api/trails/:idOrSlug` | Optional | Trail detail + viewer favourite/review state |
 | `GET` | `/api/trails/:idOrSlug/gpx` | Optional | Download the trail as a GPX file (route points + waypoints) |
 | `GET` | `/api/trails/:idOrSlug/weather` | Optional | Cached 5-day Open-Meteo forecast for the trailhead |
+| `GET` | `/api/trails/:idOrSlug/guide` | Optional | Best-reviewed local stays, food, activities, region tips, and emergency contacts |
 | `GET` | `/api/trails/:idOrSlug/reports` | Optional | Recent condition reports + summary counts |
 | `POST` | `/api/trails/:idOrSlug/reports` | Bearer | Post a trail condition report (`clear`, `muddy`, `snowy`, `overgrown`, `closed`, `hazard`) |
 | `DELETE` | `/api/trails/:idOrSlug/reports/:reportId` | Author/owner/admin | Delete a condition report |
@@ -138,6 +141,17 @@ All responses use `{ success, ... }`. Errors include `{ success: false, message,
 | `DELETE` | `/api/trails/:idOrSlug/photos` | Owner | Remove a photo by URL |
 
 Query parameters for `GET /api/trails`: `search`, `difficulty`, `country`, `region`, `routeType`, `tag`, `features` (comma-separated, all must match), `minDistance`, `maxDistance`, `minElevation`, `maxElevation`, `maxDuration`, `lat`, `lng`, `radiusKm` (nearby search via the 2dsphere index), `sort` (`newest`, `rating`, `popular`, `distance-asc`, `distance-desc`, `elevation-asc`, `elevation-desc`), `featured`, `page`, `limit`.
+
+### Trek Mode
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/treks/active` | Bearer | Active/paused trek session (optionally filtered by `trail`) |
+| `POST` | `/api/treks` | Bearer | Start or resume a trek for a trail with a bucket list |
+| `GET` | `/api/treks/:id` | Owner | Trek session detail + recorded track |
+| `PATCH` | `/api/treks/:id` | Owner | Pause/resume, sync checklist, track points, distance, elevation, and progress |
+| `POST` | `/api/treks/:id/complete` | Owner | Finish the trek, create a linked activity, and return XP |
+| `POST` | `/api/treks/:id/sos` | Owner | Log an SOS with the latest GPS position |
 
 ### Reviews, favourites, activities, users
 
@@ -162,7 +176,7 @@ Query parameters for `GET /api/trails`: `search`, `difficulty`, `country`, `regi
 - **Validation first:** Zod schemas validate every request body/query/params; errors return structured `details`.
 - **Clean errors:** a single error middleware normalises HTTP, Zod, Mongoose, duplicate-key, JWT, and Multer errors.
 - **Domain services:** trail filtering, waypoint/elevation-profile normalisation, rating recalculation, favourite counts, report counts, GPX generation, cached weather forecasts, and cascading deletes live in `services/`.
-- **Shared domain vocabulary:** features, waypoint types, condition types, `haversineKm`, and `relativeTime` live in `@trail-atlas/shared` and are reused by API validators, models, seed, and web UI.
+- **Shared domain vocabulary:** features, waypoint types, condition types, guide categories, emergency contacts, route projection/checklist helpers, `haversineKm`, and `relativeTime` live in `@trail-atlas/shared` and are reused by API validators, models, seed, and web UI.
 - **Security baseline:** security headers, CORS allow-list, NoSQL-key sanitisation, auth rate limiting, API rate limiting, password hashing (bcrypt cost 12), ownership checks on mutations, and production secret enforcement.
 - **Image handling:** typed and size-limited uploads stored under `/uploads` and served statically; relative URLs are supported end-to-end.
 - **Denormalised ratings:** review changes recalculate `ratingAverage`/`ratingCount`; favourites maintain `favouriteCount`.
@@ -175,7 +189,7 @@ See [`docs/architecture.md`](docs/architecture.md) for more detail.
 ## Testing and quality
 
 ```bash
-npm test              # 18 API unit tests (filters, geo, validation, GPX, weather, shared helpers)
+npm test              # 20 API unit tests (filters, geo, validation, GPX, weather, trek helpers, shared helpers)
 npm run lint:web      # ESLint, clean
 npm run build:web     # Production build, code-split by route
 npm run export:mobile # Expo export for iOS, Android, and web

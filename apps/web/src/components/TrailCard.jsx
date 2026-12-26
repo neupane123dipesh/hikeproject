@@ -20,6 +20,7 @@ export default function TrailCard({
   showFavourite = false,
   isFavourite = false,
   onFavouriteChange,
+  variant = 'grid',
 }) {
   const [imageFailed, setImageFailed] = useState(false);
   const image = assetUrl(trail.coverImage || trail.coverImageUrl || trail.photos?.[0]);
@@ -36,7 +37,7 @@ export default function TrailCard({
   const xp = trailXp(trail);
 
   return (
-    <article className="trail-card">
+    <article className={`trail-card trail-card-${variant}`}>
       <div className="trail-card-media">
         <Link to={href} className="trail-card-image" aria-label={trail.name}>
           {image && !imageFailed ? (
@@ -47,7 +48,7 @@ export default function TrailCard({
             </span>
           )}
         </Link>
-        <span className={`badge badge-${trail.difficulty || 'moderate'}`}>
+        <span className={`trail-difficulty trail-difficulty-${trail.difficulty || 'moderate'}`}>
           {DIFFICULTY_LABELS[trail.difficulty] || trail.difficulty || 'Moderate'}
         </span>
         {showFavourite && (
@@ -61,49 +62,50 @@ export default function TrailCard({
       </div>
 
       <div className="trail-card-body">
-        <p className="trail-card-location">
-          <Icon name="map-pin" size={14} />
-          {[trail.region, trail.country].filter(Boolean).join(', ') || 'Nepal'}
-        </p>
+        <div className="trail-card-overline">
+          <p className="trail-card-location">
+            <Icon name="map-pin" size={13} />
+            {[trail.region, trail.country].filter(Boolean).join(', ') || 'Nepal'}
+            {distanceAway !== null ? (
+              <span className="trail-card-near">
+                {' '}· {distanceAway < 1 ? '<1 km away' : `${formatDistance(distanceAway)} away`}
+              </span>
+            ) : null}
+          </p>
+          <span className="trail-card-xp">{xp} XP</span>
+        </div>
+
         <h3>
           <Link to={href}>{trail.name}</Link>
         </h3>
         {trail.summary ? <p className="trail-card-summary">{trail.summary}</p> : null}
 
-        <div className="trail-card-meta">
-          <span>
-            <Icon name="route" size={15} />
-            {formatDistance(trail.distanceKm)}
-          </span>
-          <span>
-            <Icon name="elevation" size={15} />
-            {formatElevation(trail.elevationGainM)} gain
-          </span>
-          <span>
-            <Icon name="clock" size={15} />
-            {formatDuration(trail.estimatedDurationMinutes)}
-          </span>
-          {distanceAway !== null ? (
-            <span className="meta-near">
-              <Icon name="compass" size={15} />
-              {distanceAway < 1 ? '<1 km away' : `${formatDistance(distanceAway)} away`}
-            </span>
-          ) : null}
-          <span className="meta-xp">
-            <Icon name="sparkles" size={14} />
-            {xp} XP
-          </span>
-        </div>
+        <dl className="trail-card-specs">
+          <div>
+            <dt>Distance</dt>
+            <dd>{formatDistance(trail.distanceKm)}</dd>
+          </div>
+          <div>
+            <dt>Ascent</dt>
+            <dd>{formatElevation(trail.elevationGainM)}</dd>
+          </div>
+          <div>
+            <dt>Time</dt>
+            <dd>{formatDuration(trail.estimatedDurationMinutes)}</dd>
+          </div>
+        </dl>
 
         {features.length ? (
           <div className="trail-card-features" aria-label="Trail features">
-            {features.slice(0, 3).map((feature) => (
-              <span key={feature} className="feature-pill">
+            {features.slice(0, variant === 'lead' ? 4 : 3).map((feature) => (
+              <span key={feature} className="feature-tag">
                 {TRAIL_FEATURE_LABELS[feature] || feature}
               </span>
             ))}
-            {features.length > 3 ? (
-              <span className="feature-pill feature-pill-more">+{features.length - 3}</span>
+            {features.length > (variant === 'lead' ? 4 : 3) ? (
+              <span className="feature-tag feature-tag-more">
+                +{features.length - (variant === 'lead' ? 4 : 3)}
+              </span>
             ) : null}
           </div>
         ) : null}
@@ -112,7 +114,7 @@ export default function TrailCard({
           {trail.ratingCount ? (
             <Stars value={trail.ratingAverage} count={trail.ratingCount} size={14} />
           ) : (
-            <span className="muted-small">New trail</span>
+            <span className="muted-small">New route</span>
           )}
           <Link className="card-link" to={href}>
             View route <Icon name="arrow-right" size={15} />

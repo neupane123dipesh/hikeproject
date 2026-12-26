@@ -19,6 +19,8 @@ export const updateProfileSchema = z
     bio: z.string().trim().max(500).optional(),
     location: z.string().trim().max(120).optional(),
     avatarUrl: z.union([z.string().trim().url(), z.literal('')]).optional(),
+    emergencyContactName: z.string().trim().max(80).optional(),
+    emergencyContactPhone: z.string().trim().max(40).optional(),
   })
   .refine((value) => Object.keys(value).length > 0, { message: 'Provide at least one field to update' });
 

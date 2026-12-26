@@ -41,7 +41,7 @@ export default function LoginPage() {
   return (
     <AuthShell
       title="Sign in"
-      subtitle="Pick up where you left off and keep exploring."
+      subtitle="Sign in to save routes, log hikes, and pick up where you left off."
       footer={
         <p>
           New to TrailAtlas? <Link to="/register">Create a free account</Link>
